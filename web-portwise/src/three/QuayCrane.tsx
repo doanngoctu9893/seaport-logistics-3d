@@ -10,6 +10,8 @@ import { Chip3D } from "./Chip3D";
 import { DECK_Y } from "./Vessel";
 import { Glow, LIGHT, LightCone, Pool, litMat } from "./nightLights";
 import { usePort } from "@/state/PortProvider";
+import { useLocale, useT } from "@/state/i18n";
+import { txCraneReason } from "@/state/domainI18n";
 
 const ORANGE = COLORS.signal;
 const BOOM_Y = 16.8;
@@ -22,6 +24,8 @@ const seg = (t: number, a: number, b: number): number => ease(Math.max(0, Math.m
 
 function CraneLabel({ crane }: { crane: QuayCraneT }) {
   useSimTick();
+  const locale = useLocale();
+  const t = useT();
   const { selection, view, open } = usePort();
   const selected = selection?.kind === "crane" && selection.id === crane.id;
   const servingSelectedVessel = selection?.kind === "vessel" && selection.id === crane.vesselId;
@@ -30,7 +34,9 @@ function CraneLabel({ crane }: { crane: QuayCraneT }) {
   const paused = st.state === "paused";
   const show = selected || servingSelectedVessel || (view === "overview" && (paused || crane.id === "STS-03"));
   if (!show) return null;
-  const text = active ? `${crane.id} · ${crane.movesPerHour || 28} moves/h` : `${crane.id} · ${st.reason ?? "Idle"}`;
+  const text = active
+    ? `${crane.id} · ${crane.movesPerHour || 28} ${t("kpi.movesPerHour")}`
+    : `${crane.id} · ${txCraneReason(st.reason, locale)}`;
   return (
     <Chip3D position={[0, 27.5, 15]} tone={paused ? "brick" : active ? "signal" : "amber"} pulse={paused} active={selected} onClick={() => open({ kind: "crane", id: crane.id })}>
       <span className="font-mono">{text}</span>

@@ -28,10 +28,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { fmtClock } from "@/sim/constants";
 import { solarPosition, sunTimes } from "@/sim/sun";
-import { WEATHER_KINDS, WEATHER_NAMES, env, useEnv, weatherImpacts, type ImpactTone, type WeatherKind, type WeatherState } from "@/state/environment";
-
-const nf1 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-const nf0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+import { WEATHER_KINDS, env, useEnv, type ImpactTone, type WeatherKind, type WeatherState } from "@/state/environment";
+import { formatNumber, useLocale, useT } from "@/state/i18n";
+import { txWeatherImpacts, txWeatherKind, txWeatherLabel } from "@/state/domainI18n";
 
 const ICON: Record<WeatherKind, LucideIcon> = { clear: Sun, cloudy: Cloud, rain: CloudRain, storm: CloudLightning, fog: CloudFog, haze: Haze };
 
@@ -68,18 +67,28 @@ function dayGradient(doy: number): string {
 
 function SkySlider() {
   const snap = useEnv();
+  const t = useT();
   useSkyTick(snap.skyMode === "timelapse" ? 120 : 1000);
   const clock = env.skyClock();
   const { rise, set } = sunTimes(clock.doy);
   const elev = solarPosition(clock.doy, clock.sec).elev;
   const isDark = elev < -2;
-  const phase = elev < -6 ? "Night" : elev < 0.5 ? (clock.sec < 43200 ? "Dawn" : "Dusk") : elev < 10 ? "Golden hour" : "Daylight";
+  const phase =
+    elev < -6
+      ? t("sky.phaseNight")
+      : elev < 0.5
+        ? clock.sec < 43200
+          ? t("sky.phaseDawn")
+          : t("sky.phaseDusk")
+        : elev < 10
+          ? t("sky.phaseGolden")
+          : t("sky.phaseDay");
 
   return (
     <div className="rounded-[14px] bg-sand/70 p-3">
       <div className="flex items-center justify-between">
         <div>
-          <p className="eyebrow">{snap.skyMode === "live" ? "Sky · Singapore now" : snap.skyMode === "timelapse" ? "Sky · 24 h time-lapse" : "Sky · demo time"}</p>
+          <p className="eyebrow">{snap.skyMode === "live" ? t("sky.skyLive") : snap.skyMode === "timelapse" ? t("sky.skyTimelapse") : t("sky.skyDemo")}</p>
           <p className="mt-0.5 flex items-baseline gap-2">
             <span className="font-mono text-[24px] font-bold leading-none text-ink tnum">{fmtClock(clock.sec)}</span>
             <span className="text-[12px] font-semibold text-slate">SGT · {phase}</span>
@@ -89,8 +98,8 @@ function SkySlider() {
           <button
             type="button"
             onClick={() => (snap.skyMode === "timelapse" ? env.stopTimelapse() : env.startTimelapse())}
-            aria-label={snap.skyMode === "timelapse" ? "Pause time-lapse" : "Play 24 h time-lapse"}
-            title={snap.skyMode === "timelapse" ? "Pause time-lapse" : "Play 24 h time-lapse (72 s)"}
+            aria-label={snap.skyMode === "timelapse" ? t("sky.pauseTimelapse") : t("sky.playTimelapse")}
+            title={snap.skyMode === "timelapse" ? t("sky.pauseTimelapse") : t("sky.playTimelapseTitle")}
             data-haptic="medium"
             className={cn(
               "grid h-10 w-10 place-items-center rounded-full transition-[background-color,transform] active:scale-90",
@@ -109,7 +118,7 @@ function SkySlider() {
             )}
           >
             <span className={cn("h-1.5 w-1.5 rounded-full", snap.skyMode === "live" ? "bg-moss pw-blink" : "bg-slate")} />
-            Live
+            {t("sky.live")}
           </button>
         </div>
       </div>
@@ -121,7 +130,7 @@ function SkySlider() {
         step={300}
         value={[clock.sec]}
         onValueChange={(v) => env.setManualSec(v[0] ?? 0)}
-        aria-label="Time of day for the sky"
+        aria-label={t("sky.sliderAria")}
       >
         <SliderPrimitive.Track className="relative h-3 w-full grow overflow-hidden rounded-full border border-ink/10" style={{ background: dayGradient(clock.doy) }}>
           {[6, 12, 18].map((h) => (
@@ -184,24 +193,28 @@ function Stat({ icon: Icon, label, value, warn }: { icon: LucideIcon; label: str
 
 function SkyWeatherPanel() {
   const snap = useEnv();
+  const locale = useLocale();
+  const t = useT();
   const w = env.weather();
-  const impacts = weatherImpacts(w);
+  const impacts = txWeatherImpacts(w, locale);
+  const f1 = (v: number) => formatNumber(v, locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const f0 = (v: number) => formatNumber(v, locale, { maximumFractionDigits: 0 });
   const source =
     w.source === "demo"
-      ? "Demo preset"
+      ? t("sky.sourceDemo")
       : w.source === "live"
-        ? `Live · Open-Meteo${snap.live?.observedAt ? ` · ${snap.live.observedAt}` : ""}`
+        ? `${t("sky.sourceLive")}${snap.live?.observedAt ? ` · ${snap.live.observedAt}` : ""}`
         : snap.liveStatus === "loading"
-          ? "Fetching live weather…"
-          : "Offline · typical conditions";
+          ? t("sky.sourceFetching")
+          : t("sky.sourceOffline");
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-signal">Sky & weather</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-signal">{t("sky.title")}</p>
           <p className="mt-0.5 text-[17px] font-bold leading-tight text-ink">
-            {w.label} <span className="font-mono text-[15px] font-semibold text-slate tnum">{nf0.format(w.tempC)}°C</span>
+            {txWeatherLabel(w.label, locale)} <span className="font-mono text-[15px] font-semibold text-slate tnum">{f0(w.tempC)}°C</span>
           </p>
           <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-slate">
             <Radio className={cn("h-3 w-3", w.source === "live" ? "text-moss" : "text-slate")} />
@@ -211,7 +224,7 @@ function SkyWeatherPanel() {
         {env.isOverridden() ? (
           <button type="button" onClick={() => env.reset()} className="flex shrink-0 items-center gap-1 rounded-full bg-signal-soft px-2.5 py-1.5 text-[11.5px] font-semibold text-[#B8441A] hover:brightness-[0.98]">
             <RotateCcw className="h-3 w-3" />
-            Back to live
+            {t("sky.backToLive")}
           </button>
         ) : null}
       </div>
@@ -219,26 +232,26 @@ function SkyWeatherPanel() {
       <SkySlider />
 
       <div>
-        <p className="eyebrow mb-1.5">Weather {snap.weatherChoice === "live" ? "· following live" : "· demo"}</p>
+        <p className="eyebrow mb-1.5">{snap.weatherChoice === "live" ? t("sky.weatherLive") : t("sky.weatherDemo")}</p>
         <div className="grid grid-cols-4 gap-1.5">
-          <WeatherTile active={snap.weatherChoice === "live"} label="Live" icon={Radio} onClick={() => env.setWeather("live")} />
+          <WeatherTile active={snap.weatherChoice === "live"} label={t("sky.live")} icon={Radio} onClick={() => env.setWeather("live")} />
           {WEATHER_KINDS.map((k) => (
-            <WeatherTile key={k} active={snap.weatherChoice === k} label={WEATHER_NAMES[k]} icon={ICON[k]} onClick={() => env.setWeather(k)} />
+            <WeatherTile key={k} active={snap.weatherChoice === k} label={txWeatherKind(k, locale)} icon={ICON[k]} onClick={() => env.setWeather(k)} />
           ))}
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-x-2 gap-y-2.5 rounded-[12px] border border-hairline px-3 py-2.5">
-        <Stat icon={Wind} label="Wind" value={`${nf1.format(w.windMs)} m/s ${compass(w.windFromDeg)}`} />
-        <Stat icon={Navigation2} label="Gusts" value={`${nf1.format(w.gustMs)} m/s`} warn={w.gustMs >= 20} />
-        <Stat icon={Eye} label="Visibility" value={`${w.visibilityKm >= 10 ? nf0.format(Math.min(w.visibilityKm, 20)) : nf1.format(w.visibilityKm)} km`} warn={w.visibilityKm < 1} />
-        <Stat icon={Droplets} label="Humidity" value={`${nf0.format(w.humidity)}%`} />
-        <Stat icon={Thermometer} label="Rain" value={`${nf1.format(w.precipMm)} mm/h`} />
-        <Stat icon={Gauge} label="AQI (US)" value={w.aqi === null ? "—" : nf0.format(w.aqi)} warn={(w.aqi ?? 0) > 100} />
+        <Stat icon={Wind} label={t("sky.wind")} value={`${f1(w.windMs)} m/s ${compass(w.windFromDeg)}`} />
+        <Stat icon={Navigation2} label={t("sky.gusts")} value={`${f1(w.gustMs)} m/s`} warn={w.gustMs >= 20} />
+        <Stat icon={Eye} label={t("sky.visibility")} value={`${w.visibilityKm >= 10 ? f0(Math.min(w.visibilityKm, 20)) : f1(w.visibilityKm)} km`} warn={w.visibilityKm < 1} />
+        <Stat icon={Droplets} label={t("sky.humidity")} value={`${f0(w.humidity)}%`} />
+        <Stat icon={Thermometer} label={t("sky.rain")} value={`${f1(w.precipMm)} mm/h`} />
+        <Stat icon={Gauge} label={t("sky.aqiUs")} value={w.aqi === null ? "—" : f0(w.aqi)} warn={(w.aqi ?? 0) > 100} />
       </div>
 
       <div>
-        <p className="eyebrow mb-1">Port impact</p>
+        <p className="eyebrow mb-1">{t("sky.portImpact")}</p>
         <ul className="flex flex-col gap-1.5">
           {impacts.map((i) => (
             <li key={i.title} className="flex gap-2.5">
@@ -252,7 +265,7 @@ function SkyWeatherPanel() {
         </ul>
       </div>
       <p className="hidden text-[11px] text-slate lg:block">
-        Keys: <kbd className="font-mono">N</kbd> day/night · <kbd className="font-mono">W</kbd> cycle weather
+        {t("sky.keysPre")} <kbd className="font-mono">N</kbd> {t("sky.keysDayNight")} · <kbd className="font-mono">W</kbd> {t("sky.keysWeather")}
       </p>
     </div>
   );
@@ -261,6 +274,8 @@ function SkyWeatherPanel() {
 /** Camera-rail button showing the current conditions; opens the sky & weather demo panel. Keys: N, W. */
 export function SkyWeatherButton() {
   const snap = useEnv();
+  const locale = useLocale();
+  const t = useT();
   useSkyTick(snap.skyMode === "timelapse" ? 250 : 15000);
   const w = env.weather();
   const isDark = env.sunElevation() < -2;
@@ -278,7 +293,9 @@ export function SkyWeatherButton() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const label = `Sky & weather: ${w.label}, ${nf0.format(w.tempC)}°C${isOverridden ? " (demo)" : ""}`;
+  const tempStr = formatNumber(w.tempC, locale, { maximumFractionDigits: 0 });
+  const wLabel = txWeatherLabel(w.label, locale);
+  const label = isOverridden ? t("sky.ariaDemo", { label: wLabel, temp: tempStr }) : t("sky.aria", { label: wLabel, temp: tempStr });
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -288,12 +305,12 @@ export function SkyWeatherButton() {
           title={label}
           data-haptic="medium"
           className={cn(
-            "group relative grid h-11 w-11 place-items-center rounded-[14px] border shadow-panel transition-[background-color,border-color,transform] duration-500 active:scale-90",
+            "group relative grid h-11 w-11 place-items-center rounded-[14px] border shadow-panel transition-[background-color,border-color,transform] duration-500 active:scale-90 lg:h-10 lg:w-10 lg:rounded-[12px]",
             isDark ? "border-[#2A3B57] bg-ink text-[#FFC274]" : "border-hairline bg-paper text-ink hover:bg-sand",
           )}
         >
           <Icon key={`${w.kind}-${isDark}`} className={cn("h-[19px] w-[19px] pw-rise", w.kind === "storm" && "text-amber")} />
-          {isOverridden ? <span className="absolute -right-1 -top-1 rounded-full border-2 border-paper bg-signal px-1 text-[8.5px] font-bold uppercase leading-[13px] text-white">Demo</span> : null}
+          {isOverridden ? <span className="absolute -right-1 -top-1 rounded-full border-2 border-paper bg-signal px-1 text-[8.5px] font-bold uppercase leading-[13px] text-white">{t("sky.demoBadge")}</span> : null}
         </button>
       </PopoverTrigger>
       <PopoverContent

@@ -11,15 +11,18 @@ import { containersForVessel } from "@/data/containers";
 import { cn } from "@/lib/utils";
 import { craneStatusAt, fmtClock, sim, simT, useSimTick } from "@/sim/simStore";
 import { usePort } from "@/state/PortProvider";
+import { formatNumber, useLocale, useT } from "@/state/i18n";
+import { txActivityText, txCraneReason, txEtaLabel } from "@/state/domainI18n";
 import { vesselLive } from "./Vessels";
 
 type Tab = "overview" | "ais" | "containers" | "activity";
-const nf = new Intl.NumberFormat("en-US");
 
 function CraneRows({ vesselId }: { vesselId: string }) {
   const { open } = usePort();
+  const locale = useLocale();
+  const t = useT();
   const cranes = QUAY_CRANES.filter((c) => c.vesselId === vesselId);
-  if (!cranes.length) return <p className="py-2 text-[12.5px] text-slate">No cranes assigned yet.</p>;
+  if (!cranes.length) return <p className="py-2 text-[12.5px] text-slate">{t("vessel.noCranes")}</p>;
   return (
     <ul>
       {cranes.map((c) => {
@@ -32,13 +35,13 @@ function CraneRows({ vesselId }: { vesselId: string }) {
               <span className={cn("h-2.5 w-2.5 rounded-full", paused ? "bg-brick pw-blink" : active ? "bg-moss" : "bg-amber")} />
               <span className="w-16 font-mono text-[13px] font-bold text-ink">{c.id}</span>
               {paused ? (
-                <StatusChip tone="brick">{st.reason}</StatusChip>
+                <StatusChip tone="brick">{txCraneReason(st.reason, locale)}</StatusChip>
               ) : active ? (
-                <StatusChip tone="moss">{c.mode === "load" ? "Loading" : "Discharging"}</StatusChip>
+                <StatusChip tone="moss">{c.mode === "load" ? t("crane.loading") : t("crane.discharging")}</StatusChip>
               ) : (
-                <StatusChip tone="amber">{st.reason}</StatusChip>
+                <StatusChip tone="amber">{txCraneReason(st.reason, locale)}</StatusChip>
               )}
-              <span className="ml-auto font-mono text-[12.5px] font-semibold text-ink tnum">{active ? `${c.movesPerHour || 28} moves/h` : "–"}</span>
+              <span className="ml-auto font-mono text-[12.5px] font-semibold text-ink tnum">{active ? t("vessel.craneActive", { rate: c.movesPerHour || 28 }) : "–"}</span>
             </button>
           </li>
         );
@@ -49,11 +52,12 @@ function CraneRows({ vesselId }: { vesselId: string }) {
 
 function ContainerList({ vesselId }: { vesselId: string }) {
   const { open } = usePort();
+  const t = useT();
   const list = useMemo(() => containersForVessel(vesselId), [vesselId]);
-  if (!list.length) return <p className="py-3 text-[12.5px] text-slate">No containers from this vessel in the yard yet.</p>;
+  if (!list.length) return <p className="py-3 text-[12.5px] text-slate">{t("vessel.noContainers")}</p>;
   return (
     <div>
-      <p className="pb-2 text-[12px] text-slate">{list.length} containers from this vessel are in the yard</p>
+      <p className="pb-2 text-[12px] text-slate">{t("vessel.containersOnYard", { count: list.length })}</p>
       <ul className="divide-y divide-hairline/70">
         {list.slice(0, 40).map((c) => (
           <li key={c.id}>
@@ -70,14 +74,16 @@ function ContainerList({ vesselId }: { vesselId: string }) {
 }
 
 function ActivityLog({ vesselId }: { vesselId: string }) {
+  const locale = useLocale();
+  const t = useT();
   const items = sim.activity.filter((a) => a.vesselId === vesselId);
-  if (!items.length) return <p className="py-3 text-[12.5px] text-slate">Waiting for the first crane move…</p>;
+  if (!items.length) return <p className="py-3 text-[12.5px] text-slate">{t("vessel.waitingFirstMove")}</p>;
   return (
     <ol className="space-y-1">
       {items.slice(0, 18).map((a, i) => (
         <li key={a.id} className={cn("flex gap-3 rounded-[8px] px-1.5 py-1.5 text-[12.5px]", i === 0 && "pw-rise bg-signal-soft/50")}>
           <span className="font-mono text-slate tnum">{a.time}</span>
-          <span className="text-ink">{a.text}</span>
+          <span className="text-ink">{txActivityText(a.id, a.text, locale)}</span>
         </li>
       ))}
     </ol>
@@ -85,16 +91,17 @@ function ActivityLog({ vesselId }: { vesselId: string }) {
 }
 
 function WindWidget() {
+  const t = useT();
   return (
     <Panel className="pointer-events-auto w-full p-4 lg:w-[220px]" as="div">
       <div className="flex items-center gap-2 text-[12.5px] text-slate">
-        <Wind className="h-4 w-4 text-brick" /> Sumatra squall · gusting
+        <Wind className="h-4 w-4 text-brick" /> {t("vessel.windSquall")}
       </div>
       <p className="mt-1 font-mono text-[28px] font-bold leading-none text-ink tnum">
         14<span className="ml-1 font-sans text-[13px] font-semibold text-slate">m/s</span>
       </p>
       <div className="mt-2 flex items-center gap-2 text-[12.5px] text-slate">
-        <CloudRain className="h-4 w-4 text-harbor" /> Heavy rain · visibility 4 km
+        <CloudRain className="h-4 w-4 text-harbor" /> {t("vessel.windRainVis")}
       </div>
     </Panel>
   );
@@ -105,6 +112,8 @@ export default function VesselDetail() {
   const { id = "" } = useParams();
   const vessel = vesselById(id);
   const { setPageSelection, setView, goHome } = usePort();
+  const locale = useLocale();
+  const t = useT();
   const [tab, setTab] = useState<Tab>("overview");
 
   useEffect(() => {
@@ -114,7 +123,7 @@ export default function VesselDetail() {
 
   if (!vessel) return <Navigate to="/vessels" replace />;
 
-  const s = vesselLive(vessel);
+  const s = vesselLive(vessel, locale);
   const live = sim.vessels[vessel.id];
   const call = sim.calls[vessel.id];
   const dPct = live.discharged / vessel.dischargeTotal;
@@ -124,40 +133,40 @@ export default function VesselDetail() {
   const header = (
     <Panel className="p-4" as="div">
       <Link to="/vessels" className="inline-flex items-center gap-1.5 rounded-md text-[12.5px] font-semibold text-slate hover:text-ink">
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to vessels
+        <ArrowLeft className="h-3.5 w-3.5" /> {t("vessel.back")}
       </Link>
       <h1 className="mt-1.5 text-[24px] font-extrabold leading-tight tracking-tight text-ink">{vessel.name}</h1>
       <p className="mt-0.5 text-[12.5px] text-slate">
-        Voyage <span className="font-mono">{vessel.voyage}</span> · {vessel.from} → {vessel.to}
+        {t("vessel.voyage")} <span className="font-mono">{vessel.voyage}</span> · {vessel.from} → {vessel.to}
       </p>
     </Panel>
   );
 
   const tabs: Array<[Tab, string]> = [
-    ["overview", "Overview"],
-    ...(hasAis(vessel.id) ? ([["ais", "AIS"]] as Array<[Tab, string]>) : []),
-    ["containers", "Containers"],
-    ["activity", "Activity"],
+    ["overview", t("vessel.tabOverview")],
+    ...(hasAis(vessel.id) ? ([["ais", t("vessel.tabAis")]] as Array<[Tab, string]>) : []),
+    ["containers", t("vessel.tabContainers")],
+    ["activity", t("vessel.tabActivity")],
   ];
 
   const inspector = (
-    <Panel className="w-full p-4" aria-label={`${vessel.name} details`}>
+    <Panel className="w-full p-4" aria-label={t("vessel.detailsAria", { name: vessel.name })}>
       <header className="flex items-start gap-3">
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] text-paper" style={{ background: vessel.hull }}>
           <Ship className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="eyebrow">Vessel · Berth {vessel.berth}</p>
+          <p className="eyebrow">{t("vessel.eyebrow", { berth: vessel.berth })}</p>
           <h2 className="truncate text-[18px] font-bold leading-tight text-ink">{vessel.name}</h2>
           <p className="text-[12px] text-slate">
             IMO <span className="font-mono">{vessel.imo}</span> · {vessel.line}
           </p>
         </div>
         <div className="flex gap-1.5">
-          <IconButton label="Center camera on vessel" onClick={goHome}>
+          <IconButton label={t("vessel.centerCamera")} onClick={goHome}>
             <Locate className="h-4 w-4" />
           </IconButton>
-          <Link to="/vessels" aria-label="Close" className="grid h-10 w-10 place-items-center rounded-[10px] border border-hairline bg-paper text-ink hover:bg-sand lg:h-9 lg:w-9">
+          <Link to="/vessels" aria-label={t("common.close")} className="grid h-10 w-10 place-items-center rounded-[10px] border border-hairline bg-paper text-ink hover:bg-sand lg:h-9 lg:w-9">
             <X className="h-4 w-4" />
           </Link>
         </div>
@@ -168,7 +177,7 @@ export default function VesselDetail() {
         </StatusChip>
       </div>
 
-      <div role="tablist" aria-label="Vessel information" className="mt-4 flex gap-1 rounded-[10px] bg-sand/70 p-1">
+      <div role="tablist" aria-label={t("vessel.tabsAria")} className="mt-4 flex gap-1 rounded-[10px] bg-sand/70 p-1">
         {tabs.map(([k, label]) => (
           <button
             key={k}
@@ -189,7 +198,11 @@ export default function VesselDetail() {
             <div>
               <div className="mb-1.5 flex justify-between text-[13px]">
                 <span className="font-semibold text-ink">
-                  Discharge <span className="font-mono tnum">{nf.format(live.discharged)} / {nf.format(vessel.dischargeTotal)}</span> TEU
+                  {t("vessel.discharge")}{" "}
+                  <span className="font-mono tnum">
+                    {formatNumber(live.discharged, locale)} / {formatNumber(vessel.dischargeTotal, locale)}
+                  </span>{" "}
+                  TEU
                 </span>
                 <span className="font-mono font-semibold tnum">{Math.round(dPct * 100)}%</span>
               </div>
@@ -198,7 +211,11 @@ export default function VesselDetail() {
             <div>
               <div className="mb-1.5 flex justify-between text-[13px]">
                 <span className="font-semibold text-ink">
-                  Load <span className="font-mono tnum">{nf.format(live.loaded)} / {nf.format(vessel.loadTotal)}</span> TEU
+                  {t("vessel.load")}{" "}
+                  <span className="font-mono tnum">
+                    {formatNumber(live.loaded, locale)} / {formatNumber(vessel.loadTotal, locale)}
+                  </span>{" "}
+                  TEU
                 </span>
                 <span className="font-mono font-semibold tnum">{Math.round(lPct * 100)}%</span>
               </div>
@@ -206,19 +223,19 @@ export default function VesselDetail() {
             </div>
           </div>
           <dl className="mt-3">
-            <DefRow label="ETA">{vessel.eta}</DefRow>
+            <DefRow label={t("vessel.eta")}>{vessel.eta}</DefRow>
             {call && call.etaSec !== null ? (
-              <DefRow label={`${call.etaLabel} (from AIS)`}>
+              <DefRow label={t("vessel.fromAis", { label: txEtaLabel(call.etaLabel, locale) })}>
                 {fmtClock(call.etaSec)}
                 {call.distanceNm !== null ? ` · ${call.distanceNm.toFixed(2)} nm` : ""}
               </DefRow>
             ) : null}
-            <DefRow label="ETB">{vessel.etb}</DefRow>
-            <DefRow label="ETD (est.)">{vessel.etd}</DefRow>
-            <DefRow label="Assigned cranes">{vessel.cranes.join(", ") || "—"}</DefRow>
-            <DefRow label="Productivity">{rate ? `${rate} moves/h` : "—"}</DefRow>
+            <DefRow label={t("vessel.etb")}>{vessel.etb}</DefRow>
+            <DefRow label={t("vessel.etdEst")}>{vessel.etd}</DefRow>
+            <DefRow label={t("vessel.assignedCranes")}>{vessel.cranes.join(", ") || "—"}</DefRow>
+            <DefRow label={t("crane.productivity")}>{rate ? t("vessel.craneActive", { rate }) : "—"}</DefRow>
           </dl>
-          <p className="eyebrow mt-3 pb-1">Quay cranes ({QUAY_CRANES.filter((c) => c.vesselId === vessel.id).length})</p>
+          <p className="eyebrow mt-3 pb-1">{t("vessel.quayCranesCount", { count: QUAY_CRANES.filter((c) => c.vesselId === vessel.id).length })}</p>
           <CraneRows vesselId={vessel.id} />
         </div>
       ) : tab === "ais" ? (
@@ -240,7 +257,7 @@ export default function VesselDetail() {
       left={header}
       bottomLeft={vessel.berth === 2 ? <WindWidget /> : undefined}
       right={inspector}
-      bottom={<BerthSchedule focusBerth={vessel.berth} title={`Berth ${vessel.berth} schedule`} />}
+      bottom={<BerthSchedule focusBerth={vessel.berth} title={t("vessel.berthScheduleTitle", { berth: vessel.berth })} />}
     />
   );
 }

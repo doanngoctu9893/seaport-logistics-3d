@@ -22,6 +22,10 @@ import { BERTH_COUNT, PORT_NAME, YARD_BLOCKS } from "@/data/port";
 import { mat, unitBox, unitCyl } from "./parts";
 import { mulberry32 } from "@/data/containers";
 import { Glow, LIGHT, LightCone, Pool, litMat } from "./nightLights";
+import { useGraphicsProfile } from "@/state/graphics";
+import { usePort } from "@/state/PortProvider";
+
+const noRay = (): null => null;
 
 export const FONT_URL = "/fonts/BeVietnamPro-Bold.ttf";
 
@@ -96,19 +100,63 @@ function LaneDashes() {
 }
 
 function BlockPads() {
+  const profile = useGraphicsProfile();
+  const { view } = usePort();
+  const showLabels = profile.showYardGroundLabels || view === "yard";
+  const padsRef = useRef<THREE.InstancedMesh>(null);
+  const bordersRef = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const pads = padsRef.current;
+    const borders = bordersRef.current;
+    if (!pads || !borders) return;
+    const o = new THREE.Object3D();
+    const padCol = new THREE.Color(COLORS.pad);
+    const reeferCol = new THREE.Color("#DCE3E4");
+    const w = BLOCK_HALF_X * 2 + 1.6;
+    const d = BLOCK_HALF_Z * 2 + 1.2;
+    let bi = 0;
+    YARD_BLOCKS.forEach((b, i) => {
+      o.position.set(b.x, 0.015, b.z);
+      o.rotation.set(-Math.PI / 2, 0, 0);
+      o.scale.set(w, d, 1);
+      o.updateMatrix();
+      pads.setMatrixAt(i, o.matrix);
+      pads.setColorAt(i, b.category === "reefer" ? reeferCol : padCol);
+
+      const edges: Array<[number, number, number, number]> = [
+        [b.x, b.z + d / 2, w, 0.18],
+        [b.x, b.z - d / 2, w, 0.18],
+        [b.x - w / 2, b.z, 0.18, d],
+        [b.x + w / 2, b.z, 0.18, d],
+      ];
+      for (const [ex, ez, ew, ed] of edges) {
+        o.position.set(ex, 0.03, ez);
+        o.rotation.set(-Math.PI / 2, 0, 0);
+        o.scale.set(ew, ed, 1);
+        o.updateMatrix();
+        borders.setMatrixAt(bi++, o.matrix);
+      }
+    });
+    pads.instanceMatrix.needsUpdate = true;
+    if (pads.instanceColor) pads.instanceColor.needsUpdate = true;
+    borders.instanceMatrix.needsUpdate = true;
+  }, []);
+
+  const d = BLOCK_HALF_Z * 2 + 1.2;
   return (
     <group>
-      {YARD_BLOCKS.map((b) => {
-        const w = BLOCK_HALF_X * 2 + 1.6;
-        const d = BLOCK_HALF_Z * 2 + 1.2;
-        return (
-          <group key={b.id}>
-            <Flat x={b.x} z={b.z} w={w} d={d} color={b.category === "reefer" ? "#DCE3E4" : COLORS.pad} y={0.015} />
-            <Flat x={b.x} z={b.z + d / 2} w={w} d={0.18} color={COLORS.amber} y={0.03} />
-            <Flat x={b.x} z={b.z - d / 2} w={w} d={0.18} color={COLORS.amber} y={0.03} />
-            <Flat x={b.x - w / 2} z={b.z} w={0.18} d={d} color={COLORS.amber} y={0.03} />
-            <Flat x={b.x + w / 2} z={b.z} w={0.18} d={d} color={COLORS.amber} y={0.03} />
+      <instancedMesh ref={padsRef} args={[undefined, undefined, YARD_BLOCKS.length]} receiveShadow raycast={noRay}>
+        <planeGeometry args={[1, 1]} />
+        <meshStandardMaterial roughness={1} />
+      </instancedMesh>
+      <instancedMesh ref={bordersRef} args={[undefined, undefined, YARD_BLOCKS.length * 4]} receiveShadow raycast={noRay} material={mat(COLORS.amber, { rough: 1 })}>
+        <planeGeometry args={[1, 1]} />
+      </instancedMesh>
+      {showLabels
+        ? YARD_BLOCKS.map((b) => (
             <Text
+              key={b.id}
               font={FONT_URL}
               fontSize={2.2}
               color="#9E9583"
@@ -119,19 +167,46 @@ function BlockPads() {
             >
               {b.id}
             </Text>
-          </group>
-        );
-      })}
+          ))
+        : null}
     </group>
   );
 }
 
 function Quay() {
-  const fenders = useMemo(() => {
-    const out: number[] = [];
-    for (let x = QUAY_MIN_X + 3; x < QUAY_MAX_X; x += 6) out.push(x);
-    return out;
+  const fendersRef = useRef<THREE.InstancedMesh>(null);
+  const bollardsRef = useRef<THREE.InstancedMesh>(null);
+  const { fenders, bollards } = useMemo(() => {
+    const fenders: number[] = [];
+    for (let x = QUAY_MIN_X + 3; x < QUAY_MAX_X; x += 6) fenders.push(x);
+    const bollards = fenders.filter((_, i) => i % 2 === 0);
+    return { fenders, bollards };
   }, []);
+  useLayoutEffect(() => {
+    const o = new THREE.Object3D();
+    const fm = fendersRef.current;
+    if (fm) {
+      fenders.forEach((x, i) => {
+        o.position.set(x, -0.8, QUAY_Z + 0.05);
+        o.rotation.set(0, 0, 0);
+        o.scale.set(1.2, 1.4, 0.4);
+        o.updateMatrix();
+        fm.setMatrixAt(i, o.matrix);
+      });
+      fm.instanceMatrix.needsUpdate = true;
+    }
+    const bm = bollardsRef.current;
+    if (bm) {
+      bollards.forEach((x, i) => {
+        o.position.set(x + 3, 0.35, QUAY_Z - 0.9);
+        o.rotation.set(0, 0, 0);
+        o.scale.set(0.45, 0.7, 0.45);
+        o.updateMatrix();
+        bm.setMatrixAt(i, o.matrix);
+      });
+      bm.instanceMatrix.needsUpdate = true;
+    }
+  }, [fenders, bollards]);
   return (
     <group>
       <mesh geometry={unitBox} material={mat(COLORS.quayWall)} position={[0, -1.6, QUAY_Z - 0.3]} scale={[1800, 3.2, 0.6]} receiveShadow />
@@ -140,14 +215,8 @@ function Quay() {
       {[LAND_RAIL_Z, SEA_RAIL_Z].map((z) => (
         <mesh key={z} geometry={unitBox} material={mat("#7D7466", { metal: 0.3, rough: 0.5 })} position={[QUAY_CX, 0.04, z]} scale={[QUAY_W, 0.06, 0.25]} />
       ))}
-      {fenders.map((x) => (
-        <mesh key={x} geometry={unitBox} material={mat("#2B2F36")} position={[x, -0.8, QUAY_Z + 0.05]} scale={[1.2, 1.4, 0.4]} />
-      ))}
-      {fenders
-        .filter((_, i) => i % 2 === 0)
-        .map((x) => (
-          <mesh key={`b${x}`} geometry={unitCyl} material={mat(COLORS.ink)} position={[x + 3, 0.35, QUAY_Z - 0.9]} scale={[0.45, 0.7, 0.45]} castShadow />
-        ))}
+      <instancedMesh ref={fendersRef} args={[unitBox, mat("#2B2F36"), fenders.length]} raycast={noRay} />
+      <instancedMesh ref={bollardsRef} args={[unitCyl, mat(COLORS.ink), bollards.length]} raycast={noRay} />
       {Array.from({ length: BERTH_COUNT }, (_, i) => i + 1).map((n) => (
         <group key={n}>
           <Text font={FONT_URL} fontSize={1.5} color="#8C836F" position={[berthX(n) - BERTH_SPACING / 2 + 3, 0.06, 18.9]} rotation={[-Math.PI / 2, 0, 0]} anchorX="left">
@@ -220,7 +289,7 @@ function Warehouse({ x, z, w, d }: { x: number; z: number; w: number; d: number 
         <mesh key={i} geometry={unitBox} material={i % 3 === 1 ? litMat(COLORS.ink, LIGHT.sodium, 0.9) : mat(COLORS.ink)} position={[-w / 2 + 2.5 + i * 5, 1.6, d / 2 + 0.02]} scale={[2.6, 3.2, 0.06]} />
       ))}
       {Array.from({ length: doors }, (_, i) => (
-        <Glow key={`g${i}`} position={[-w / 2 + 2.5 + i * 5, 3.7, d / 2 + 0.5]} color={LIGHT.sodium} size={1.4} base={0.8} />
+        <Glow key={`g${i}`} position={[-w / 2 + 2.5 + i * 5, 3.7, d / 2 + 0.5]} color={LIGHT.sodium} size={1.4} base={0.8} tier="detail" />
       ))}
     </group>
   );
@@ -262,7 +331,7 @@ function EmptyDepot() {
   return (
     <group>
       <Flat x={225} z={-43} w={66} d={32} color={COLORS.pad} y={0.012} />
-      <instancedMesh ref={ref} args={[undefined, undefined, boxes.length]} geometry={unitBox} castShadow receiveShadow raycast={() => null}>
+      <instancedMesh ref={ref} args={[undefined, undefined, boxes.length]} geometry={unitBox} receiveShadow raycast={noRay}>
         <meshStandardMaterial roughness={0.85} />
       </instancedMesh>
       <Text font={FONT_URL} fontSize={2.2} color="#9E9583" position={[194, 0.05, -26.5]} rotation={[-Math.PI / 2, 0, 0]} anchorX="left">
@@ -315,16 +384,18 @@ function Trees() {
   }, [spots]);
   return (
     <group>
-      <instancedMesh ref={crowns} args={[undefined, undefined, spots.length]} castShadow raycast={() => null}>
+      <instancedMesh ref={crowns} args={[undefined, undefined, spots.length]} raycast={noRay}>
         <icosahedronGeometry args={[1, 1]} />
         <meshStandardMaterial roughness={0.9} flatShading />
       </instancedMesh>
-      <instancedMesh ref={trunks} args={[undefined, undefined, spots.length]} castShadow geometry={unitCyl} material={mat("#8A6E52")} raycast={() => null} />
+      <instancedMesh ref={trunks} args={[undefined, undefined, spots.length]} geometry={unitCyl} material={mat("#8A6E52")} raycast={noRay} />
     </group>
   );
 }
 
 function Lamps() {
+  const polesRef = useRef<THREE.InstancedMesh>(null);
+  const headsRef = useRef<THREE.InstancedMesh>(null);
   const xs = useMemo(() => {
     const out: number[] = [];
     for (let x = QUAY_MIN_X + 8; x < QUAY_MAX_X; x += 24) out.push(x);
@@ -337,21 +408,53 @@ function Lamps() {
     out.push([176.5 + 6, -42], [226, -2], [258, -28]);
     return out;
   }, []);
+  const totalCount = xs.length + yardMasts.length;
+  useLayoutEffect(() => {
+    const poles = polesRef.current;
+    const heads = headsRef.current;
+    if (!poles || !heads) return;
+    const o = new THREE.Object3D();
+    let idx = 0;
+    for (const x of xs) {
+      o.position.set(x, 6, 4.6);
+      o.rotation.set(0, 0, 0);
+      o.scale.set(0.22, 12, 0.22);
+      o.updateMatrix();
+      poles.setMatrixAt(idx, o.matrix);
+      o.position.set(x, 12.1, 4.6);
+      o.scale.set(1.6, 0.3, 0.6);
+      o.updateMatrix();
+      heads.setMatrixAt(idx, o.matrix);
+      idx++;
+    }
+    for (const [x, z] of yardMasts) {
+      o.position.set(x, 9, z);
+      o.rotation.set(0, 0, 0);
+      o.scale.set(0.3, 18, 0.3);
+      o.updateMatrix();
+      poles.setMatrixAt(idx, o.matrix);
+      o.position.set(x, 18.1, z);
+      o.scale.set(2.4, 0.5, 2.4);
+      o.updateMatrix();
+      heads.setMatrixAt(idx, o.matrix);
+      idx++;
+    }
+    poles.instanceMatrix.needsUpdate = true;
+    heads.instanceMatrix.needsUpdate = true;
+  }, [xs, yardMasts]);
   return (
     <group>
-      {xs.map((x) => (
+      <instancedMesh ref={polesRef} args={[unitCyl, mat("#8C8578"), totalCount]} raycast={noRay} />
+      <instancedMesh ref={headsRef} args={[unitBox, litMat("#F6F3EC", LIGHT.sodium, 2.2), totalCount]} raycast={noRay} />
+      {xs.map((x, i) => (
         <group key={x} position={[x, 0, 4.6]}>
-          <mesh geometry={unitCyl} material={mat("#8C8578")} position={[0, 6, 0]} scale={[0.22, 12, 0.22]} castShadow />
-          <mesh geometry={unitBox} material={litMat("#F6F3EC", LIGHT.sodium, 2.2)} position={[0, 12.1, 0]} scale={[1.6, 0.3, 0.6]} castShadow />
-          <Glow position={[0, 11.7, 0]} color={LIGHT.sodium} size={4.2} />
+          <Glow position={[0, 11.7, 0]} color={LIGHT.sodium} size={4.2} tier={i % 2 === 0 ? "core" : "balanced"} />
           <LightCone position={[0, 11.7, 0]} height={11.6} radius={4.5} color={LIGHT.sodium} base={0.07} />
           <Pool position={[0, 0.08, 0]} radius={10} color={LIGHT.sodium} base={0.42} />
         </group>
       ))}
       {yardMasts.map(([x, z]) => (
         <group key={`m${x}${z}`} position={[x, 0, z]}>
-          <mesh geometry={unitCyl} material={mat("#8C8578")} position={[0, 9, 0]} scale={[0.3, 18, 0.3]} castShadow />
-          <mesh geometry={unitBox} material={litMat("#F6F3EC", LIGHT.sodium, 2.2)} position={[0, 18.1, 0]} scale={[2.4, 0.5, 2.4]} />
           <Glow position={[0, 17.6, 0]} color={LIGHT.sodium} size={5.5} />
           <LightCone position={[0, 17.6, 0]} height={17.5} radius={7} color={LIGHT.sodium} base={0.05} />
           <Pool position={[0, 0.09, 0]} radius={15} color={LIGHT.sodium} base={0.36} />

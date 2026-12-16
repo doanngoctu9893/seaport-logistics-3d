@@ -5,6 +5,7 @@ import { haptic } from "@/lib/haptics";
 import { hudInset } from "@/state/hudInset";
 import { sheet, useSheetSnap } from "@/state/sheet";
 import type { SheetSnap } from "@/state/sheet";
+import { useT } from "@/state/i18n";
 
 const HANDLE_H = 26;
 /** How much of the first panel peeks above the fold when collapsed. */
@@ -66,6 +67,7 @@ const translateFor = (vis: number, h: Heights): string => `translate3d(0, ${h.fu
  */
 export function PanelSheet({ mode, header, headerHeight, children, hidden }: PanelSheetProps) {
   const snap = useSheetSnap();
+  const t = useT();
   const isDock = mode === "dock";
   const layerRef = useRef<HTMLDivElement>(null);
   const probeRef = useRef<HTMLDivElement>(null);
@@ -315,7 +317,7 @@ export function PanelSheet({ mode, header, headerHeight, children, hidden }: Pan
       <div ref={probeRef} className="invisible absolute h-[var(--sab)] w-px" aria-hidden="true" />
       <section
         ref={sheetRef}
-        aria-label="Port panels"
+        aria-label={t("common.panelsAria")}
         data-mode={mode}
         className={cn(
           "pointer-events-auto absolute z-20 flex flex-col overflow-hidden border border-hairline bg-canvas",
@@ -338,7 +340,7 @@ export function PanelSheet({ mode, header, headerHeight, children, hidden }: Pan
             data-haptic="off"
             tabIndex={isDock ? -1 : 0}
             aria-hidden={isDock ? true : undefined}
-            aria-label={snap === "full" ? "Collapse panels" : "Expand panels"}
+            aria-label={snap === "full" ? t("common.collapsePanels") : t("common.expandPanels")}
             aria-expanded={snap !== "peek"}
             className={cn("w-full cursor-grab touch-none items-center justify-center active:cursor-grabbing", isDock ? "hidden" : "flex")}
             style={{ height: HANDLE_H }}

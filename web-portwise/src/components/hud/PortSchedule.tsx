@@ -7,6 +7,8 @@ import type { Movement, MoveKind } from "@/sim/schedule";
 import { SIM_START_SEC, fmtClock, simT, useSimTick } from "@/sim/simStore";
 import { useEnv } from "@/state/environment";
 import { usePort } from "@/state/PortProvider";
+import { useLocale, useT } from "@/state/i18n";
+import { txCountdown, txScheduleDelayReason, txScheduleStatus } from "@/state/domainI18n";
 import { Panel, ProgressBar, StatusChip } from "./primitives";
 
 type Filter = "all" | MoveKind;
@@ -17,15 +19,6 @@ const EARLIER_SHOWN = 2;
 
 const clock = (sec: number): string => `${fmtClock(sec)}${sec >= DAY ? "⁺¹" : ""}`;
 
-/** "in 12:04" under an hour, else "in 3 h 36 min". */
-function countdown(sec: number): string {
-  const s = Math.max(0, Math.round(sec));
-  if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return `${h} h ${String(m).padStart(2, "0")} min`;
-}
-
 function delayTone(m: Movement): "moss" | "amber" | "brick" {
   if (m.delayMin >= 30) return "brick";
   if (m.delayMin >= 10) return "amber";
@@ -34,21 +27,20 @@ function delayTone(m: Movement): "moss" | "amber" | "brick" {
 
 const DELAY_TEXT: Record<"moss" | "amber" | "brick", string> = { moss: "text-moss", amber: "text-[#9A6A08]", brick: "text-brick" };
 
-function delayLabel(m: Movement): string {
-  if (Math.abs(m.delayMin) < 5) return "On time";
-  return m.delayMin > 0 ? `+${m.delayMin} min` : `${m.delayMin} min early`;
-}
-
 const Row = memo(function Row({ m, faded, highlight }: { m: Movement; faded?: boolean; highlight?: boolean }) {
   const { open, setHovered } = usePort();
+  const locale = useLocale();
+  const t = useT();
   const isArrival = m.kind === "arrival";
   const Icon = isArrival ? ArrowDownLeft : ArrowUpRight;
   const shown = m.actual ?? m.est;
   const slipped = Math.abs(m.delayMin) >= 5;
   const dTone = delayTone(m);
+  const delayStr = Math.abs(m.delayMin) < 5 ? t("common.onTime") : m.delayMin > 0 ? t("common.minLate", { min: m.delayMin }) : t("common.minEarly", { min: -m.delayMin });
+  const reasonText = txScheduleDelayReason(m.delayReason, locale);
   const onClick = () => {
     if (m.vesselId) open({ kind: "vessel", id: m.vesselId });
-    else toast(`${m.name} · ${m.line} · Berth ${m.berth} · ${isArrival ? "from" : "to"} ${m.port}`);
+    else toast(t("schedule.vesselToast", { name: m.name, line: m.line, berth: m.berth, dir: isArrival ? t("common.from") : t("common.to"), port: m.port }));
   };
   return (
     <li id={`sched-${m.id}`} className={cn("rounded-[11px]", highlight && "ring-1 ring-harbor/30")}>
@@ -70,19 +62,19 @@ const Row = memo(function Row({ m, faded, highlight }: { m: Movement; faded?: bo
         <span className="min-w-0">
           <span className="flex items-center justify-between gap-2">
             <span className="truncate text-[13px] font-bold text-ink">{m.short}</span>
-            <span className="shrink-0 font-mono text-[11px] text-slate tnum">B{m.berth}</span>
+            <span className="shrink-0 font-mono text-[11px] text-slate tnum">{t("berth.berthShort", { n: m.berth })}</span>
           </span>
           <span className="mt-0.5 block truncate text-[11.5px] text-slate">
-            {isArrival ? "from" : "to"} {m.port} · {m.line}
+            {isArrival ? t("common.from") : t("common.to")} {m.port} · {m.line}
           </span>
           <span className="mt-1.5 flex items-center gap-2">
             <StatusChip tone={m.tone} pulse={m.moving}>
-              {m.status}
+              {txScheduleStatus(m.status, locale)}
             </StatusChip>
-            {!m.done || slipped ? <span className={cn("shrink-0 font-mono text-[11px] font-semibold tnum", DELAY_TEXT[dTone])}>{delayLabel(m)}</span> : null}
+            {!m.done || slipped ? <span className={cn("shrink-0 font-mono text-[11px] font-semibold tnum", DELAY_TEXT[dTone])}>{delayStr}</span> : null}
           </span>
           {m.progress !== null && !m.done ? <ProgressBar value={m.progress} tone={m.tone === "signal" ? "signal" : m.tone === "harbor" ? "harbor" : "moss"} height="h-1" className="mt-2" live={m.moving} /> : null}
-          {m.delayReason && !m.done && m.delayMin >= 5 ? <span className="mt-1.5 block truncate text-[11px] text-slate">{m.delayReason}</span> : null}
+          {reasonText && !m.done && m.delayMin >= 5 ? <span className="mt-1.5 block truncate text-[11px] text-slate">{reasonText}</span> : null}
         </span>
       </button>
     </li>
@@ -96,6 +88,8 @@ const Row = memo(function Row({ m, faded, highlight }: { m: Movement; faded?: bo
 export function PortSchedule() {
   useSimTick();
   useEnv();
+  const locale = useLocale();
+  const t = useT();
   const [filter, setFilter] = useState<Filter>("all");
   const [showEarlier, setShowEarlier] = useState<boolean>(false);
   const [showAll, setShowAll] = useState<boolean>(false);
@@ -114,25 +108,25 @@ export function PortSchedule() {
   const weatherDelays = upcoming.filter((m) => m.delayReason && /hold|Rain|Pilot|visibility/.test(m.delayReason)).length;
 
   return (
-    <Panel className="w-full p-3" aria-label="Arrivals and departures">
+    <Panel className="w-full p-3" aria-label={t("schedule.aria")}>
       <div className="flex items-baseline justify-between px-2 pt-1">
-        <h2 className="text-[16px] font-bold text-ink">Arrivals & departures</h2>
+        <h2 className="text-[16px] font-bold text-ink">{t("schedule.title")}</h2>
         <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-moss">
-          <span className="h-1.5 w-1.5 rounded-full bg-moss pw-blink" /> Live
+          <span className="h-1.5 w-1.5 rounded-full bg-moss pw-blink" /> {t("common.live")}
         </span>
       </div>
 
       <dl className="mt-2.5 grid grid-cols-4 gap-1 px-1">
         {[
-          { k: "Arrivals", v: String(summary.arrivalsLeft), sub: "to come" },
-          { k: "Sailings", v: String(summary.departuresLeft), sub: "to go" },
-          { k: "On time", v: `${Math.round(summary.onTimePct)}%`, sub: "today" },
-          { k: "Delayed", v: String(summary.delayed), sub: "≥ 10 min", warn: summary.delayed > 0 },
+          { k: t("schedule.arrivals"), v: String(summary.arrivalsLeft), sub: t("schedule.toCome") },
+          { k: t("schedule.sailings"), v: String(summary.departuresLeft), sub: t("schedule.toGo") },
+          { k: t("schedule.onTime"), v: `${Math.round(summary.onTimePct)}%`, sub: t("common.today") },
+          { k: t("schedule.delayed"), v: String(summary.delayed), sub: t("schedule.delayedSub"), warn: summary.delayed > 0 },
         ].map((s) => (
           <div key={s.k} className="rounded-[10px] bg-sand/60 px-2 py-2">
-            <dt className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-slate">{s.k}</dt>
+            <dt className="truncate text-[9.5px] font-semibold uppercase tracking-[0.06em] text-slate">{s.k}</dt>
             <dd className={cn("mt-0.5 font-mono text-[17px] font-bold leading-tight tnum", s.warn ? "text-brick" : "text-ink")}>{s.v}</dd>
-            <dd className="text-[10px] text-slate">{s.sub}</dd>
+            <dd className="truncate text-[10px] text-slate">{s.sub}</dd>
           </div>
         ))}
       </dl>
@@ -145,25 +139,31 @@ export function PortSchedule() {
         >
           <TimerReset className="h-[18px] w-[18px] shrink-0 text-amber" />
           <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-paper/60">Next {next.kind === "arrival" ? "berthing" : "sailing"}</span>
+            <span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-paper/60">
+              {next.kind === "arrival" ? t("schedule.nextBerthing") : t("schedule.nextSailing")}
+            </span>
             <span className="block truncate text-[13px] font-bold">
-              {next.short} · Berth {next.berth}
+              {next.short} · {t("berth.berthN", { n: next.berth })}
             </span>
           </span>
           <span className="text-right">
-            <span className="block font-mono text-[15px] font-bold leading-none text-amber tnum">{countdown(next.est - now)}</span>
-            <span className="mt-1 block font-mono text-[10.5px] text-paper/60 tnum">at {clock(next.est)}</span>
+            <span className="block font-mono text-[15px] font-bold leading-none text-amber tnum">{txCountdown(next.est - now, locale)}</span>
+            <span className="mt-1 block font-mono text-[10.5px] text-paper/60 tnum">{t("common.at", { time: clock(next.est) })}</span>
           </span>
         </button>
       ) : null}
 
       {weatherDelays > 0 ? (
         <p className="mx-1 mt-2 flex items-center gap-2 rounded-[10px] bg-amber-soft px-2.5 py-2 text-[11.5px] font-semibold text-[#9A6A08]">
-          <CloudLightning className="h-4 w-4 shrink-0" /> Weather is pushing back {weatherDelays} {weatherDelays === 1 ? "movement" : "movements"}
+          <CloudLightning className="h-4 w-4 shrink-0" />{" "}
+          {t("schedule.weatherPush", {
+            count: weatherDelays,
+            unit: weatherDelays === 1 ? t("schedule.movementOne") : t("schedule.movementMany"),
+          })}
         </p>
       ) : null}
 
-      <div role="tablist" aria-label="Filter movements" className="mx-1 mt-2.5 grid grid-cols-3 gap-1 rounded-[10px] bg-sand/70 p-1">
+      <div role="tablist" aria-label={t("schedule.filterAria")} className="mx-1 mt-2.5 grid grid-cols-3 gap-1 rounded-[10px] bg-sand/70 p-1">
         {(["all", "arrival", "departure"] as const).map((f) => (
           <button
             key={f}
@@ -173,7 +173,8 @@ export function PortSchedule() {
             onClick={() => setFilter(f)}
             className={cn("h-8 rounded-[7px] text-[12px] font-semibold transition-colors", filter === f ? "bg-paper text-ink shadow-panel" : "text-slate hover:text-ink")}
           >
-            {f === "all" ? "All" : f === "arrival" ? "Arrivals" : "Departures"} <span className="font-mono text-[11px] text-slate tnum">{counts[f]}</span>
+            {f === "all" ? t("common.all") : f === "arrival" ? t("schedule.arrivals") : t("schedule.departures")}{" "}
+            <span className="font-mono text-[11px] text-slate tnum">{counts[f]}</span>
           </button>
         ))}
       </div>
@@ -181,7 +182,7 @@ export function PortSchedule() {
       {done.length > EARLIER_SHOWN ? (
         <button type="button" onClick={() => setShowEarlier((v) => !v)} className="mt-2 flex w-full items-center justify-center gap-1 py-1 text-[11.5px] font-semibold text-slate hover:text-ink">
           <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", !showEarlier && "rotate-180")} />
-          {showEarlier ? "Hide earlier" : `${done.length - EARLIER_SHOWN} earlier today`}
+          {showEarlier ? t("schedule.hideEarlier") : t("schedule.earlierToday", { count: done.length - EARLIER_SHOWN })}
         </button>
       ) : null}
       <ul className="mt-1 space-y-0.5">
@@ -192,7 +193,7 @@ export function PortSchedule() {
 
       <div className="relative my-1.5 flex items-center gap-2 px-2" aria-hidden="true">
         <span className="h-[2px] flex-1 rounded-full bg-signal/70" />
-        <span className="rounded-full bg-signal px-2 py-0.5 font-mono text-[11px] font-bold text-white tnum">Now {fmtClock(now)}</span>
+        <span className="rounded-full bg-signal px-2 py-0.5 font-mono text-[11px] font-bold text-white tnum">{t("schedule.nowPrefix", { time: fmtClock(now) })}</span>
         <span className="h-[2px] flex-1 rounded-full bg-signal/70" />
       </div>
 
@@ -203,11 +204,11 @@ export function PortSchedule() {
       </ul>
       {upcoming.length > UPCOMING_LIMIT ? (
         <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-1 flex w-full items-center justify-center gap-1 rounded-[9px] py-2 text-[12px] font-semibold text-harbor hover:bg-sand/70">
-          {showAll ? "Show less" : `Show ${upcoming.length - UPCOMING_LIMIT} more`}
+          {showAll ? t("alerts.showLess") : t("schedule.showMore", { count: upcoming.length - UPCOMING_LIMIT })}
           <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", showAll && "rotate-180")} />
         </button>
       ) : null}
-      {!upcoming.length ? <p className="px-2 py-3 text-center text-[12px] text-slate">No more movements today.</p> : null}
+      {!upcoming.length ? <p className="px-2 py-3 text-center text-[12px] text-slate">{t("schedule.noMore")}</p> : null}
     </Panel>
   );
 }

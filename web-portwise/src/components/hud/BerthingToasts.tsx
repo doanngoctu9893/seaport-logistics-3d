@@ -10,6 +10,7 @@ import { portSchedule } from "@/sim/schedule";
 import type { Movement } from "@/sim/schedule";
 import { SIM_START_SEC, clockSnapshot, fmtClock, useSimTick } from "@/sim/simStore";
 import { usePort } from "@/state/PortProvider";
+import { useT } from "@/state/i18n";
 
 /*
  * Small paper toasts announcing each ship that has just finished berthing ("all fast").
@@ -48,7 +49,6 @@ const DELAY_CHIP: Record<DelayTone, string> = {
 };
 
 const delayTone = (min: number): DelayTone => (min >= 30 ? "brick" : min >= 10 ? "amber" : "moss");
-const delayText = (min: number): string => (Math.abs(min) < 5 ? "On time" : min > 0 ? `+${min} min` : `${-min} min early`);
 
 /** Top-down vignette: the hull slides onto the quay, lines go out, a check pops. */
 function BerthArt({ hull }: { hull: string }) {
@@ -86,7 +86,9 @@ function BerthArt({ hull }: { hull: string }) {
 }
 
 const BerthToast = memo(function BerthToast({ note, onView, onClose }: { note: BerthNote; onView?: () => void; onClose: () => void }) {
+  const t = useT();
   const tone = delayTone(note.delayMin);
+  const delayStr = Math.abs(note.delayMin) < 5 ? t("common.onTime") : note.delayMin > 0 ? t("common.minLate", { min: note.delayMin }) : t("common.minEarly", { min: -note.delayMin });
   return (
     <div className="pw-berth-toast relative w-full overflow-hidden rounded-[14px] border border-hairline bg-paper font-sans text-ink shadow-[0_14px_32px_-14px_rgba(18,35,63,0.4),0_2px_6px_-2px_rgba(18,35,63,0.12)]">
       <div className="flex gap-3 py-3 pl-3 pr-2.5">
@@ -95,13 +97,13 @@ const BerthToast = memo(function BerthToast({ note, onView, onClose }: { note: B
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-moss">
               <span className="h-1.5 w-1.5 rounded-full bg-moss pw-blink" />
-              All fast · Berth {note.berth}
+              {t("toast.allFast", { n: note.berth })}
             </span>
-            {note.isReplay ? <span className="rounded-full bg-sand px-1.5 py-px text-[9.5px] font-bold uppercase tracking-[0.1em] text-slate">Replay</span> : null}
+            {note.isReplay ? <span className="rounded-full bg-sand px-1.5 py-px text-[9.5px] font-bold uppercase tracking-[0.1em] text-slate">{t("toast.replay")}</span> : null}
             <button
               type="button"
               onClick={onClose}
-              aria-label="Dismiss"
+              aria-label={t("toast.dismiss")}
               className="-my-1 ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate transition-colors hover:bg-sand hover:text-ink"
             >
               <X className="h-3.5 w-3.5" />
@@ -109,14 +111,14 @@ const BerthToast = memo(function BerthToast({ note, onView, onClose }: { note: B
           </div>
           <p className="truncate text-[14.5px] font-extrabold leading-tight">{note.short}</p>
           <p className="mt-0.5 truncate text-[11.5px] text-slate">
-            {note.line} · from {note.port}
+            {note.line} · {t("common.from")} {note.port}
           </p>
           <div className="mt-2 flex items-center gap-1.5">
             <span className="font-mono text-[11px] font-semibold text-ink tnum">
               <span className="text-slate">ATB </span>
               {fmtClock(note.atSec)}
             </span>
-            <span className={cn("rounded-full px-1.5 py-px font-mono text-[10.5px] font-semibold tnum", DELAY_CHIP[tone])}>{delayText(note.delayMin)}</span>
+            <span className={cn("rounded-full px-1.5 py-px font-mono text-[10.5px] font-semibold tnum", DELAY_CHIP[tone])}>{delayStr}</span>
             {note.cranes.length ? (
               <span className="hidden truncate rounded-full bg-signal-soft px-1.5 py-px font-mono text-[10.5px] font-semibold text-[#B8441A] min-[380px]:inline">{note.cranes.join(" ")}</span>
             ) : null}
@@ -126,7 +128,7 @@ const BerthToast = memo(function BerthToast({ note, onView, onClose }: { note: B
                 onClick={onView}
                 className="-my-1 ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-ink pl-2.5 pr-2 text-[11.5px] font-semibold text-paper transition-transform hover:bg-ink/90 active:scale-95"
               >
-                View
+                {t("common.view")}
                 <ArrowRight className="h-3 w-3" />
               </button>
             ) : null}
@@ -183,23 +185,24 @@ const TOASTER_STYLE = { "--width": "372px" } as CSSProperties;
 export function BerthingToasts() {
   const tick = useSimTick();
   const { open } = usePort();
+  const t = useT();
   const prevT = useRef<number | null>(null);
   const prevDone = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    const { t, live } = clockSnapshot();
-    const arrivals = portSchedule(t).filter((m) => m.kind === "arrival" && m.done);
+    const { t: simNow, live } = clockSnapshot();
+    const arrivals = portSchedule(simNow).filter((m) => m.kind === "arrival" && m.done);
     const was = prevDone.current;
     const prev = prevT.current;
     prevDone.current = new Set(arrivals.map((m) => m.id));
-    prevT.current = t;
+    prevT.current = simNow;
     if (prev === null) return;
-    const dt = t - prev;
+    const dt = simNow - prev;
     if (dt <= 0 || dt > MAX_STEP) return;
     for (const m of arrivals) {
       if (was.has(m.id)) continue;
       const at = (m.actual ?? m.est) - SIM_START_SEC;
-      if (at < prev - FRESH || at > t + 1) continue;
+      if (at < prev - FRESH || at > simNow + 1) continue;
       announce(noteOf(m, at, !live), `berth:${m.id}:${Math.round(at)}`, open);
     }
   }, [tick, open]);
@@ -214,7 +217,7 @@ export function BerthingToasts() {
       visibleToasts={3}
       gap={10}
       style={TOASTER_STYLE}
-      containerAriaLabel="Port notifications"
+      containerAriaLabel={t("common.notificationsAria")}
     />
   );
 }

@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { COLORS, CONTAINER_COLORS } from "@/data/layout";
@@ -68,8 +68,8 @@ const RailStatic = memo(function RailStatic() {
         </group>
       ))}
       <InstMesh items={sleepers} shadow={false} />
-      <InstMesh items={stacks} />
-      <InstMesh items={wagons} />
+      <InstMesh items={stacks} shadow={false} />
+      <InstMesh items={wagons} shadow={false} />
       <Office x={-326} z={-146} w={8} d={14} h={9.6} band={COLORS.ink} stripe={COLORS.signal} />
       <Mast x={-230} z={-133} h={18} />
       <Mast x={-150} z={-133} h={18} />
@@ -126,9 +126,13 @@ function LevelCrossing() {
   );
 }
 
+const noRay = (): null => null;
+
 /** Shuttle train: locomotive + 16 flatcars carrying 32 twenty-foot boxes, driven by the sim clock. */
 function Train() {
   const root = useRef<THREE.Group>(null);
+  const decksRef = useRef<THREE.InstancedMesh>(null);
+  const bogiesRef = useRef<THREE.InstancedMesh>(null);
   const boxes = useRef<Array<THREE.Mesh | null>>([]);
   const st = useRef<TrainState | null>(null);
   const mats = useMemo(
@@ -138,6 +142,26 @@ function Train() {
     }),
     [],
   );
+  useLayoutEffect(() => {
+    const decks = decksRef.current;
+    const bogies = bogiesRef.current;
+    if (!decks || !bogies) return;
+    const o = new THREE.Object3D();
+    for (let c = 0; c < 16; c++) {
+      const xc = -7.5 - 3.6 - c * 7.2;
+      o.position.set(xc, 1.0, 0);
+      o.rotation.set(0, 0, 0);
+      o.scale.set(7.0, 0.3, 2.4);
+      o.updateMatrix();
+      decks.setMatrixAt(c, o.matrix);
+      o.position.set(xc, 0.55, 0);
+      o.scale.set(6.2, 0.6, 1.6);
+      o.updateMatrix();
+      bogies.setMatrixAt(c, o.matrix);
+    }
+    decks.instanceMatrix.needsUpdate = true;
+    bogies.instanceMatrix.needsUpdate = true;
+  }, []);
   useFrame(() => {
     const g = root.current;
     if (!g) return;
@@ -160,15 +184,8 @@ function Train() {
       <mesh geometry={unitBox} material={litMat("#1B2A44", LIGHT.window, 1.2)} position={[-0.9, 2.9, 0]} scale={[1.2, 0.8, 2.66]} />
       <mesh geometry={unitBox} material={mat("#F6F3EC")} position={[-3.75, 3.55, 0]} scale={[7.2, 0.2, 2.4]} />
       <Glow position={[0.05, 1.9, 0]} color={LIGHT.white} size={2.4} />
-      {Array.from({ length: 16 }, (_, c) => {
-        const xc = -7.5 - 3.6 - c * 7.2;
-        return (
-          <group key={c}>
-            <mesh geometry={unitBox} material={mat("#3A3F48")} position={[xc, 1.0, 0]} scale={[7.0, 0.3, 2.4]} castShadow />
-            <mesh geometry={unitBox} material={mat("#1B1D22")} position={[xc, 0.55, 0]} scale={[6.2, 0.6, 1.6]} />
-          </group>
-        );
-      })}
+      <instancedMesh ref={decksRef} args={[unitBox, mat("#3A3F48"), 16]} raycast={noRay} />
+      <instancedMesh ref={bogiesRef} args={[unitBox, mat("#1B1D22"), 16]} raycast={noRay} />
       {Array.from({ length: TRAIN.slots }, (_, i) => (
         <mesh
           key={i}
@@ -179,7 +196,6 @@ function Train() {
           material={mats.imp[i]}
           position={[slotX(i, 0), 1.8, 0]}
           scale={[3.0, 1.25, 1.3]}
-          castShadow
         />
       ))}
       <Glow position={[-7.5 - 16 * 7.2, 1.2, 0]} color={LIGHT.red} size={1.4} blink={1.2} />

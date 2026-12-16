@@ -49,7 +49,21 @@ function AisTrack({ id }: { id: string }) {
     fixes.frustumCulled = false;
     fixes.count = 0;
     fixes.renderOrder = 3;
-    return { track, trackGeo, trackMat, vector, vecGeo, vecMat, fixes, fixMat, fix: newFix(), lastKey: "" };
+    return {
+      track,
+      trackGeo,
+      trackMat,
+      vector,
+      vecGeo,
+      vecMat,
+      fixes,
+      fixMat,
+      fix: newFix(),
+      lastKey: "",
+      lastT: Number.NaN,
+      lastSel: false,
+      lastMix: Number.NaN,
+    };
   }, []);
 
   useFrame(() => {
@@ -57,10 +71,16 @@ function AisTrack({ id }: { id: string }) {
     const t = simT();
     const p = parts;
     const k = nightFx.mix;
+    if (t === p.lastT && selected === p.lastSel && k === p.lastMix) return;
+    p.lastMix = k;
     p.trackMat.color.copy(DAY.track).lerp(NIGHT.track, k);
     p.fixMat.color.copy(p.trackMat.color);
     p.vecMat.color.copy(DAY.vector).lerp(NIGHT.vector, k);
     p.trackMat.opacity = selected ? 0.95 : 0.7;
+
+    if (t === p.lastT && selected === p.lastSel) return;
+    p.lastT = t;
+    p.lastSel = selected;
 
     const f = aisFix(id, t, p.fix);
     const reps = aisReceived(id, t, HISTORY_SEC);

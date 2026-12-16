@@ -7,6 +7,8 @@ import type { ShipClass } from "@/data/shipClasses";
 import { TRANSITS } from "@/sim/ais/portCalls";
 import { shipFilter, useShipFilter } from "@/state/shipFilter";
 import type { ShipFilter } from "@/state/shipFilter";
+import { useLocale, useT } from "@/state/i18n";
+import { txShipClassMeta } from "@/state/domainI18n";
 import { cn } from "@/lib/utils";
 
 /** Ships of each type in the scene: terminal calls are all container ships; the bunker jetty holds one tanker. */
@@ -99,7 +101,10 @@ function Option({ id, label, blurb, count, color, isActive }: OptionProps) {
  */
 export function ShipTypeFilter() {
   const filter = useShipFilter();
+  const locale = useLocale();
+  const t = useT();
   const meta = filter === "all" ? null : shipClassMeta(filter);
+  const metaCopy = meta ? txShipClassMeta(meta, locale) : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -110,7 +115,7 @@ export function ShipTypeFilter() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const label = meta ? `Showing ${meta.label.toLowerCase()} only (T)` : "Filter ships by type (T)";
+  const label = metaCopy ? t("shipFilter.showingOnly", { label: metaCopy.label.toLowerCase() }) : t("shipFilter.aria");
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -120,14 +125,14 @@ export function ShipTypeFilter() {
           title={label}
           data-haptic="medium"
           className={cn(
-            "flex h-11 items-center justify-center gap-2 rounded-[14px] border shadow-panel transition-[background-color,border-color,width,transform] duration-300 active:scale-95",
-            meta ? "border-ink bg-ink pl-2.5 pr-3.5 text-paper hover:bg-[#1C3157]" : "w-11 border-hairline bg-paper text-ink hover:bg-sand",
+            "flex h-11 items-center justify-center gap-2 rounded-[14px] border shadow-panel transition-[background-color,border-color,width,transform] duration-300 active:scale-95 lg:h-10 lg:rounded-[12px]",
+            meta ? "border-ink bg-ink pl-2.5 pr-3.5 text-paper hover:bg-[#1C3157]" : "w-11 border-hairline bg-paper text-ink hover:bg-sand lg:w-10",
           )}
         >
-          {meta ? (
+          {meta && metaCopy ? (
             <>
               <Silhouette key={meta.id} cls={meta.id} color={meta.onInk} className="h-[18px] w-9 pw-rise" />
-              <span className="whitespace-nowrap text-[13px] font-semibold">{meta.short}</span>
+              <span className="whitespace-nowrap text-[13px] font-semibold">{metaCopy.short}</span>
               <span className="font-mono text-[11.5px] text-paper/60 tnum">{COUNTS[meta.id]}</span>
             </>
           ) : (
@@ -143,17 +148,18 @@ export function ShipTypeFilter() {
         className="w-[min(320px,calc(100vw-80px))] rounded-[18px] border-hairline bg-paper p-3 text-ink shadow-lift"
       >
         <div className="px-1.5 pb-2 pt-0.5">
-          <p className="eyebrow">Ships on the map</p>
-          <p className="mt-0.5 text-[15px] font-bold">Show by type</p>
+          <p className="eyebrow">{t("shipFilter.eyebrow")}</p>
+          <p className="mt-0.5 text-[15px] font-bold">{t("shipFilter.title")}</p>
         </div>
-        <div role="radiogroup" aria-label="Ship type" className="flex flex-col gap-1">
-          <Option id="all" label="All ships" blurb="Every hull at the quay, at anchor and in the Strait" count={TOTAL} color={filter === "all" ? "#FFFDF8" : "#12233F"} isActive={filter === "all"} />
-          {SHIP_CLASSES.map((c) => (
-            <Option key={c.id} id={c.id} label={c.label} blurb={c.blurb} count={COUNTS[c.id]} color={filter === c.id ? c.onInk : c.color} isActive={filter === c.id} />
-          ))}
+        <div role="radiogroup" aria-label={t("shipFilter.radioAria")} className="flex flex-col gap-1">
+          <Option id="all" label={t("shipFilter.allShips")} blurb={t("shipFilter.allBlurb")} count={TOTAL} color={filter === "all" ? "#FFFDF8" : "#12233F"} isActive={filter === "all"} />
+          {SHIP_CLASSES.map((c) => {
+            const copy = txShipClassMeta(c, locale);
+            return <Option key={c.id} id={c.id} label={copy.label} blurb={copy.blurb} count={COUNTS[c.id]} color={filter === c.id ? c.onInk : c.color} isActive={filter === c.id} />;
+          })}
         </div>
         <p className="mt-2.5 border-t border-hairline px-1.5 pt-2.5 text-[11.5px] leading-snug text-slate">
-          Cranes, yard and trucks stay visible. Press <span className="rounded-[5px] bg-sand px-1 font-mono text-[11px] font-semibold text-ink">T</span> to cycle types.
+          {t("shipFilter.hintPre")} <span className="rounded-[5px] bg-sand px-1 font-mono text-[11px] font-semibold text-ink">T</span> {t("shipFilter.hintPost")}
         </p>
       </PopoverContent>
     </Popover>

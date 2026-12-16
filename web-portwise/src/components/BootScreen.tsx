@@ -3,6 +3,8 @@ import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BOOT_STAGES, boot, preloadUiFonts, useBoot } from "@/state/boot";
 import type { BootSnapshot } from "@/state/boot";
+import { useLocale, useT } from "@/state/i18n";
+import { txBootStage } from "@/state/domainI18n";
 import { PORT_CITY, PORT_NAME } from "@/data/port";
 
 const BOX_COLORS = ["#1E3A66", "#F2622E", "#4E7A5A", "#B5463A", "#4F6D8F", "#D9B26A", "#1E3A66", "#B5463A", "#F2622E", "#4F6D8F", "#4E7A5A", "#D9B26A"];
@@ -188,6 +190,8 @@ function StageRow({ label, active, doneAt }: { label: string; active: boolean; d
  */
 export function BootScreen() {
   const snap = useBoot();
+  const locale = useLocale();
+  const t = useT();
   const isComplete = boot.isComplete(snap);
   const progress = useDisplayProgress(snap);
   const [phase, setPhase] = useState<"loading" | "leaving" | "gone">("loading");
@@ -220,13 +224,14 @@ export function BootScreen() {
 
   if (phase === "gone") return null;
   const pct = Math.round(progress * 100);
+  const activeCopy = active ? txBootStage(active.id, locale) : null;
 
   return (
     <div
       role="status"
       aria-live="polite"
       aria-busy={!isFull}
-      aria-label={isFull ? "Terminal ready" : `Loading Portwise, ${pct}%`}
+      aria-label={isFull ? t("boot.readyAria") : t("boot.loadingAria", { pct })}
       className={cn(
         "fixed inset-0 z-[100] flex flex-col overflow-hidden bg-canvas transition-[opacity,visibility] duration-[900ms] ease-out",
         phase === "leaving" && "invisible opacity-0",
@@ -253,8 +258,8 @@ export function BootScreen() {
 
       {/* top strip */}
       <div className="relative flex items-center justify-between px-6 pt-[max(20px,var(--sat))] font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate md:px-10 md:pt-7">
-        <span>Chart 4031 · Singapore Strait</span>
-        <span className="hidden sm:inline">Seastar Lines · Operations</span>
+        <span>{t("boot.chart")}</span>
+        <span className="hidden sm:inline">{t("boot.ops")}</span>
       </div>
 
       <div className={cn("relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 transition-transform duration-[900ms] ease-out", phase === "leaving" && "scale-[1.04]")}>
@@ -276,7 +281,7 @@ export function BootScreen() {
 
           <div className="mt-6">
             <div className="flex items-baseline justify-between gap-3">
-              <p className={cn("truncate text-[13.5px] font-semibold", isFull ? "text-moss" : "text-ink")}>{isFull ? "Terminal is live" : `${active?.active ?? "Preparing"}…`}</p>
+              <p className={cn("truncate text-[13.5px] font-semibold", isFull ? "text-moss" : "text-ink")}>{isFull ? t("boot.ready") : `${activeCopy?.active ?? t("boot.preparing")}…`}</p>
               <p className="font-mono text-[22px] font-bold text-ink tnum">
                 {pct}
                 <span className="text-[13px] text-slate">%</span>
@@ -292,7 +297,7 @@ export function BootScreen() {
 
           <ul className="panel mt-5 px-4 py-2.5">
             {BOOT_STAGES.map((s) => (
-              <StageRow key={s.id} label={s.label} active={active?.id === s.id} doneAt={snap.done[s.id]} />
+              <StageRow key={s.id} label={txBootStage(s.id, locale).label} active={active?.id === s.id} doneAt={snap.done[s.id]} />
             ))}
           </ul>
         </div>

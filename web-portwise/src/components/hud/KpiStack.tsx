@@ -2,10 +2,8 @@ import { ArrowUp, Boxes, Clock3, Ship } from "lucide-react";
 import type { ReactNode } from "react";
 import { YARD_BLOCKS } from "@/data/port";
 import { liveCraneRate, sim, useSimTick } from "@/sim/simStore";
+import { formatNumber, useLocale, useT } from "@/state/i18n";
 import { CraneGlyph, Panel } from "./primitives";
-
-const nf = new Intl.NumberFormat("en-US");
-const nf1 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function Kpi({ icon, label, value, unit, delta, delay }: { icon: ReactNode; label: string; value: string; unit?: string; delta?: string; delay: number }) {
   return (
@@ -32,13 +30,21 @@ function Kpi({ icon, label, value, unit, delta, delay }: { icon: ReactNode; labe
 
 export function KpiStack() {
   useSimTick();
+  const locale = useLocale();
+  const t = useT();
   const fill = YARD_BLOCKS.reduce((s, b) => s + b.fill, 0) / YARD_BLOCKS.length;
   return (
-    <div className="grid grid-cols-2 gap-2.5 lg:flex lg:flex-col lg:gap-3" role="group" aria-label="Terminal KPIs">
-      <Kpi icon={<Ship className="h-5 w-5" />} label="TEU today" value={nf.format(sim.teuToday)} delta="6%" delay={0} />
-      <Kpi icon={<CraneGlyph className="h-6 w-6" />} label="Crane productivity" value={nf1.format(liveCraneRate())} unit="moves/h" delay={60} />
-      <Kpi icon={<Clock3 className="h-5 w-5" />} label="On-time berthing" value="94.2%" delay={120} />
-      <Kpi icon={<Boxes className="h-5 w-5" />} label="Yard utilization" value={`${Math.round(fill * 100)}%`} delay={180} />
+    <div className="grid grid-cols-2 gap-2.5 lg:flex lg:flex-col lg:gap-3" role="group" aria-label={t("kpi.aria")}>
+      <Kpi icon={<Ship className="h-5 w-5" />} label={t("kpi.teuToday")} value={formatNumber(sim.teuToday, locale)} delta="6%" delay={0} />
+      <Kpi
+        icon={<CraneGlyph className="h-6 w-6" />}
+        label={t("kpi.craneRate")}
+        value={formatNumber(liveCraneRate(), locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+        unit={t("kpi.movesPerHour")}
+        delay={60}
+      />
+      <Kpi icon={<Clock3 className="h-5 w-5" />} label={t("kpi.onTimeBerthing")} value={`${formatNumber(94.2, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`} delay={120} />
+      <Kpi icon={<Boxes className="h-5 w-5" />} label={t("kpi.yardFill")} value={`${Math.round(fill * 100)}%`} delay={180} />
     </div>
   );
 }

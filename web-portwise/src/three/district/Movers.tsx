@@ -12,6 +12,7 @@ import { weatherFx } from "@/sim/weatherFx";
 import { unitBox } from "../parts";
 import { TruckModel } from "../Trucks";
 import { Glow, LIGHT } from "../nightLights";
+import { graphics } from "@/state/graphics";
 
 const noRay = (): null => null;
 
@@ -64,6 +65,7 @@ export function HighwayTraffic() {
   }, []);
 
   const init = useRef<boolean>(false);
+  const lastState = useRef<{ t: number; active: number }>({ t: Number.NaN, active: -1 });
   const o = useMemo(() => new THREE.Object3D(), []);
   const col = useMemo(() => new THREE.Color(), []);
   const red = useMemo(() => new THREE.Color(LIGHT.red), []);
@@ -73,8 +75,32 @@ export function HighwayTraffic() {
     const b = body.current;
     const l = lights.current;
     if (!b || !l) return;
+    (l.material as THREE.MeshBasicMaterial).opacity = 0.25 + nightFx.mix * 0.75;
+
+    if (!init.current) {
+      cars.forEach((c, i) => {
+        b.setColorAt(i * PARTS, col.set(c.box ? "#F6F3EC" : c.color));
+        b.setColorAt(i * PARTS + 1, col.set(c.box ?? "#9CC0DE"));
+        b.setColorAt(i * PARTS + 2, col.set("#2F343C"));
+        l.setColorAt(i * 2, white);
+        l.setColorAt(i * 2 + 1, red);
+      });
+      if (b.instanceColor) b.instanceColor.needsUpdate = true;
+      if (l.instanceColor) l.instanceColor.needsUpdate = true;
+      init.current = true;
+    }
+
     const t = simT();
-    cars.forEach((c, i) => {
+    const active = Math.max(1, Math.min(cars.length, Math.round(cars.length * graphics.profile().highwayDensity)));
+    if (t === lastState.current.t && active === lastState.current.active) return;
+    lastState.current.t = t;
+    lastState.current.active = active;
+
+    b.count = active * PARTS;
+    l.count = active * 2;
+
+    for (let i = 0; i < active; i++) {
+      const c = cars[i];
       const s = (((c.phase + c.speed * t) % LEN) + LEN) % LEN;
       const x = c.dir > 0 ? HWY_MIN_X + s : HWY_MAX_X - s;
       const y = HWY_DECK_Y;
@@ -117,27 +143,14 @@ export function HighwayTraffic() {
       o.position.set(x - c.dir * (c.box ? 2.35 : half + 0.02), y + 0.7, c.lane);
       o.updateMatrix();
       l.setMatrixAt(i * 2 + 1, o.matrix);
-      if (!init.current) {
-        b.setColorAt(i * PARTS, col.set(c.box ? "#F6F3EC" : c.color));
-        b.setColorAt(i * PARTS + 1, col.set(c.box ?? "#9CC0DE"));
-        b.setColorAt(i * PARTS + 2, col.set("#2F343C"));
-        l.setColorAt(i * 2, white);
-        l.setColorAt(i * 2 + 1, red);
-      }
-    });
+    }
     b.instanceMatrix.needsUpdate = true;
     l.instanceMatrix.needsUpdate = true;
-    if (!init.current) {
-      if (b.instanceColor) b.instanceColor.needsUpdate = true;
-      if (l.instanceColor) l.instanceColor.needsUpdate = true;
-      init.current = true;
-    }
-    (l.material as THREE.MeshBasicMaterial).opacity = 0.25 + nightFx.mix * 0.75;
   });
 
   return (
     <group>
-      <instancedMesh ref={body} args={[unitBox, undefined, cars.length * PARTS]} castShadow frustumCulled={false} raycast={noRay}>
+      <instancedMesh ref={body} args={[unitBox, undefined, cars.length * PARTS]} frustumCulled={false} raycast={noRay}>
         <meshStandardMaterial roughness={0.6} />
       </instancedMesh>
       <instancedMesh ref={lights} args={[unitBox, undefined, cars.length * 2]} frustumCulled={false} raycast={noRay}>
@@ -204,10 +217,15 @@ export function Smoke() {
     return out;
   }, []);
   const o = useMemo(() => new THREE.Object3D(), []);
+  const lastKey = useRef("");
   useFrame(() => {
     const m = ref.current;
     if (!m) return;
+    (m.material as THREE.MeshStandardMaterial).opacity = (0.42 - nightFx.mix * 0.2) * (1 - weatherFx.rain * 0.4);
     const t = simT();
+    const key = `${t}|${weatherFx.windMs}|${weatherFx.windToX}|${weatherFx.windToZ}|${weatherFx.rain}`;
+    if (key === lastKey.current) return;
+    lastKey.current = key;
     // Plumes lean downwind; strong wind flattens them, rain beats them down.
     const drift = 4 + weatherFx.windMs * 2.2;
     const lift = 1 / (1 + weatherFx.windMs * 0.06 + weatherFx.rain * 0.5);
@@ -219,7 +237,6 @@ export function Smoke() {
       m.setMatrixAt(i, o.matrix);
     });
     m.instanceMatrix.needsUpdate = true;
-    (m.material as THREE.MeshStandardMaterial).opacity = (0.42 - nightFx.mix * 0.2) * (1 - weatherFx.rain * 0.4);
   });
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, puffs.length]} frustumCulled={false} raycast={noRay}>

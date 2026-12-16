@@ -10,6 +10,9 @@ import { cn } from "@/lib/utils";
 import { fmtHeading, fmtLat, fmtLon, fmtRange, readView, shareUrl, viewFromLocation } from "@/lib/viewLink";
 import type { SharedView } from "@/lib/viewLink";
 import { cameraApi, cameraFit } from "@/three/CameraRig";
+import { t as tNow, translate, useLocale, useT } from "@/state/i18n";
+import type { Locale } from "@/state/i18n";
+import { txFacility } from "@/state/domainI18n";
 import { HUD_TOASTER_ID } from "./BerthingToasts";
 
 const isTypingTarget = (e: KeyboardEvent): boolean =>
@@ -18,14 +21,17 @@ const isTypingTarget = (e: KeyboardEvent): boolean =>
 const canNativeShare = (): boolean => typeof navigator !== "undefined" && typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches;
 
 /** What the link opens besides the view: the page (and the vessel / site it is about). */
-function pageLabel(pathname: string): string {
+function pageLabel(pathname: string, locale: Locale): string {
   const [, section, id] = pathname.split("/");
-  if (section === "vessels" && id) return vesselById(id)?.short ?? "Vessel detail";
-  if (section === "vessels") return "Vessels";
-  if (section === "yard") return id ? `Yard · Block ${id}` : "Yard";
-  if (section === "shipments") return id ? `Shipment ${id}` : "Shipments";
-  if (section === "logistics") return id ? (facilityById(id)?.name ?? "Logistics") : "Logistics";
-  return "Overview";
+  if (section === "vessels" && id) return vesselById(id)?.short ?? translate(locale, "share.pageVesselDetail");
+  if (section === "vessels") return translate(locale, "nav.vessels");
+  if (section === "yard") return id ? translate(locale, "share.pageYardBlock", { id }) : translate(locale, "nav.yard");
+  if (section === "shipments") return id ? translate(locale, "share.pageShipment", { id }) : translate(locale, "nav.shipments");
+  if (section === "logistics") {
+    const fac = id ? facilityById(id) : undefined;
+    return fac ? txFacility(fac, locale).name : translate(locale, "nav.logistics");
+  }
+  return translate(locale, "nav.overview");
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -100,6 +106,8 @@ let announcedSharedOpen = false;
 export function ShareViewButton() {
   // Re-renders on navigation so the link always carries the current page path.
   const { pathname } = useLocation();
+  const locale = useLocale();
+  const t = useT();
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [view, setView] = useState<SharedView | null>(null);
   const [isCopied, setIsCopied] = useState<boolean>(false);
@@ -113,9 +121,9 @@ export function ShareViewButton() {
     const shared = viewFromLocation();
     if (!shared) return;
     const id = window.setTimeout(() => {
-      toast("Opened a shared port view", {
+      toast(tNow("share.openedToast"), {
         toasterId: HUD_TOASTER_ID,
-        description: `${fmtLat(shared.lat)}, ${fmtLon(shared.lon)} · looking ${fmtHeading(shared.heading)}`,
+        description: tNow("share.openedToastDesc", { lat: fmtLat(shared.lat), lon: fmtLon(shared.lon), heading: fmtHeading(shared.heading) }),
         duration: 6000,
         icon: <Crosshair className="h-4 w-4 text-signal" />,
         classNames: {
@@ -164,7 +172,7 @@ export function ShareViewButton() {
     if (!url) return;
     const ok = await copyText(url);
     if (!ok) {
-      toast("Couldn't copy automatically", { description: "Select the link and copy it by hand.", toasterId: HUD_TOASTER_ID });
+      toast(tNow("share.copyFailedTitle"), { description: tNow("share.copyFailedDesc"), toasterId: HUD_TOASTER_ID });
       return;
     }
     haptic("success");
@@ -176,13 +184,13 @@ export function ShareViewButton() {
   const onNativeShare = useCallback(async () => {
     if (!url) return;
     try {
-      await navigator.share({ title: "Portwise · Pasir Panjang Terminal", text: `Port view: ${pageLabel(pathname)}`, url });
+      await navigator.share({ title: "Portwise · Pasir Panjang Terminal", text: tNow("share.nativeText", { page: pageLabel(pathname, locale) }), url });
     } catch {
       // Dismissed share sheet: nothing to do.
     }
-  }, [url, pathname]);
+  }, [url, pathname, locale]);
 
-  const label = "Share this view (S)";
+  const label = t("share.button");
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger asChild>
@@ -192,7 +200,7 @@ export function ShareViewButton() {
           title={label}
           data-haptic="medium"
           className={cn(
-            "group grid h-11 w-11 place-items-center rounded-[14px] border shadow-panel transition-[background-color,border-color,transform] duration-300 active:scale-90",
+            "group grid h-11 w-11 place-items-center rounded-[14px] border shadow-panel transition-[background-color,border-color,transform] duration-300 active:scale-90 lg:h-10 lg:w-10 lg:rounded-[12px]",
             isOpen ? "border-ink bg-ink text-paper" : "border-hairline bg-paper text-ink hover:bg-sand",
           )}
         >
@@ -207,20 +215,20 @@ export function ShareViewButton() {
         onOpenAutoFocus={(e) => e.preventDefault()}
         className="w-[min(328px,calc(100vw-80px))] rounded-[18px] border-hairline bg-paper p-4 text-ink shadow-lift"
       >
-        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-signal">Share this view</p>
-        <p className="mt-0.5 text-[14px] font-semibold leading-snug">Send exactly what you're looking at. The link opens the map at this camera position.</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-signal">{t("share.title")}</p>
+        <p className="mt-0.5 text-[14px] font-semibold leading-snug">{t("share.desc")}</p>
 
         <div className="mt-3 flex items-center gap-3 rounded-[14px] bg-sand/70 p-2.5">
           {view ? <ViewDial view={view} /> : <span className="h-[76px] w-[76px] shrink-0 rounded-full bg-sand" />}
           <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-3 gap-y-1.5">
             <div className="col-span-2 min-w-0">
-              <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-slate">Looking at</p>
+              <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-slate">{t("share.lookingAt")}</p>
               <p className="truncate font-mono text-[12px] font-semibold text-ink tnum">{view ? `${fmtLat(view.lat)} ${fmtLon(view.lon)}` : "—"}</p>
             </div>
-            <Stat label="Heading" value={view ? fmtHeading(view.heading) : "—"} />
-            <Stat label="Range" value={view ? fmtRange(view.range) : "—"} />
-            <Stat label="Tilt" value={view ? `${Math.round(view.pitch)}° down` : "—"} />
-            <Stat label="Opens on" value={pageLabel(pathname)} />
+            <Stat label={t("share.heading")} value={view ? fmtHeading(view.heading) : "—"} />
+            <Stat label={t("share.range")} value={view ? fmtRange(view.range) : "—"} />
+            <Stat label={t("share.tilt")} value={view ? t("share.tiltDown", { deg: Math.round(view.pitch) }) : "—"} />
+            <Stat label={t("share.opensOn")} value={pageLabel(pathname, locale)} />
           </div>
         </div>
 
@@ -229,7 +237,7 @@ export function ShareViewButton() {
           <input
             readOnly
             value={url}
-            aria-label="View link"
+            aria-label={t("share.viewLinkAria")}
             onFocus={(e) => e.currentTarget.select()}
             className="min-w-0 flex-1 bg-transparent font-mono text-[16px] text-ink outline-none md:text-[11.5px]"
           />
@@ -244,7 +252,7 @@ export function ShareViewButton() {
             )}
           >
             {isCopied ? <Check key="ok" className="h-3.5 w-3.5 pw-rise" /> : <Copy key="copy" className="h-3.5 w-3.5" />}
-            {isCopied ? "Copied" : "Copy"}
+            {isCopied ? t("share.copied") : t("share.copy")}
           </button>
         </label>
 
@@ -255,12 +263,12 @@ export function ShareViewButton() {
             className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-signal text-[13px] font-semibold text-white transition-transform active:scale-[0.98]"
           >
             <Share2 className="h-4 w-4" />
-            Share via…
+            {t("share.shareVia")}
           </button>
         ) : null}
 
         <p className="mt-2.5 text-[11.5px] leading-snug text-slate">
-          Time and weather stay live for whoever opens it. Move the map and the link updates.
+          {t("share.footer")}
         </p>
       </PopoverContent>
     </Popover>

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { nightFx } from "@/state/nightMode";
+import { graphics } from "@/state/graphics";
 
 export const LIGHT = {
   sodium: "#FFC274",
@@ -9,6 +10,8 @@ export const LIGHT = {
   green: "#36F08A",
   window: "#FFC56A",
 } as const;
+
+export type GlowTier = "core" | "balanced" | "detail";
 
 const noRay = (): null => null;
 
@@ -59,8 +62,12 @@ const getBeamTex = () =>
     ctx.fillRect(0, 0, 4, 64);
   }));
 
+type FxKind = "glow" | "pool" | "beam";
+
 interface FxEntry {
   mat: THREE.Material;
+  kind: FxKind;
+  tier: GlowTier;
   base: number;
   blink: number;
   phase: number;
@@ -70,13 +77,30 @@ const fx: FxEntry[] = [];
 const lit: Array<{ mat: THREE.MeshStandardMaterial; base: number }> = [];
 const cache = new Map<string, THREE.Material>();
 
-function register<T extends THREE.Material>(key: string, make: () => T, base: number, blink = 0, phase = 0): T {
+function fxEnabled(kind: FxKind, tier: GlowTier): boolean {
+  const p = graphics.profile();
+  if (kind === "beam") return p.nightCones;
+  if (kind === "pool") return p.nightPools && (tier !== "detail" || p.nightTier === "full");
+  if (tier === "core") return true;
+  if (tier === "balanced") return p.nightTier !== "core";
+  return p.nightTier === "full";
+}
+
+function register<T extends THREE.Material>(
+  key: string,
+  make: () => T,
+  kind: FxKind,
+  tier: GlowTier,
+  base: number,
+  blink = 0,
+  phase = 0,
+): T {
   const hit = cache.get(key);
   if (hit) return hit as T;
   const m = make();
   m.opacity = base * nightFx.mix;
-  m.visible = nightFx.mix > 0.002;
-  fx.push({ mat: m, base, blink, phase });
+  m.visible = nightFx.mix > 0.002 && fxEnabled(kind, tier);
+  fx.push({ mat: m, kind, tier, base, blink, phase });
   cache.set(key, m);
   return m;
 }
@@ -84,16 +108,36 @@ function register<T extends THREE.Material>(key: string, make: () => T, base: nu
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false } as const;
 
 /** Camera-facing halo for a lamp. `blink` is the period in seconds (0 = steady). */
-export const glowMat = (color: string, base = 1, blink = 0, phase = 0): THREE.SpriteMaterial =>
-  register(`g|${color}|${base}|${blink}|${phase}`, () => new THREE.SpriteMaterial({ map: getGlowTex(), color, ...additive }), base, blink, phase);
+export const glowMat = (color: string, base = 1, blink = 0, phase = 0, tier: GlowTier = "core"): THREE.SpriteMaterial =>
+  register(
+    `g|${color}|${base}|${blink}|${phase}|${tier}`,
+    () => new THREE.SpriteMaterial({ map: getGlowTex(), color, ...additive }),
+    "glow",
+    tier,
+    base,
+    blink,
+    phase,
+  );
 
 /** Soft pool of light lying on the ground or water. */
-export const poolMat = (color: string, base = 0.4): THREE.MeshBasicMaterial =>
-  register(`p|${color}|${base}`, () => new THREE.MeshBasicMaterial({ map: getPoolTex(), color, ...additive }), base);
+export const poolMat = (color: string, base = 0.4, tier: GlowTier = "balanced"): THREE.MeshBasicMaterial =>
+  register(
+    `p|${color}|${base}|${tier}`,
+    () => new THREE.MeshBasicMaterial({ map: getPoolTex(), color, ...additive }),
+    "pool",
+    tier,
+    base,
+  );
 
-/** Faint volumetric cone below a floodlight. */
+/** Faint volumetric cone below a floodlight (High graphics tier only). */
 export const beamMat = (color: string, base = 0.12): THREE.MeshBasicMaterial =>
-  register(`b|${color}|${base}`, () => new THREE.MeshBasicMaterial({ map: getBeamTex(), color, side: THREE.DoubleSide, ...additive }), base);
+  register(
+    `b|${color}|${base}`,
+    () => new THREE.MeshBasicMaterial({ map: getBeamTex(), color, side: THREE.DoubleSide, ...additive }),
+    "beam",
+    "detail",
+    base,
+  );
 
 /** Surface that keeps its day colour but glows (windows, lamp heads) at night. */
 export function litMat(color: string, emissive: string = LIGHT.window, base = 1.6): THREE.MeshStandardMaterial {
@@ -106,14 +150,16 @@ export function litMat(color: string, emissive: string = LIGHT.window, base = 1.
   return m;
 }
 
-/** Drives every night-light material from the eased day/night blend. */
+/** Drives every night-light material from the eased day/night blend and active graphics tier. */
 export function updateNight(mix: number, time: number): void {
   const on = mix > 0.002;
   for (const e of fx) {
+    const allowed = on && fxEnabled(e.kind, e.tier);
+    e.mat.visible = allowed;
+    if (!allowed) continue;
     let a = e.base * mix;
     if (e.blink > 0) a *= Math.sin(((time + e.phase) * Math.PI * 2) / e.blink) > 0.35 ? 1 : 0.05;
     e.mat.opacity = a;
-    e.mat.visible = on;
   }
   for (const l of lit) l.mat.emissiveIntensity = l.base * mix;
 }
@@ -124,7 +170,7 @@ const coneGeo = (top: number, bottom: number, h: number): THREE.CylinderGeometry
   const key = `${top}|${bottom}|${h}`;
   let g = coneCache.get(key);
   if (!g) {
-    g = new THREE.CylinderGeometry(top, bottom, h, 20, 1, true);
+    g = new THREE.CylinderGeometry(top, bottom, h, 10, 1, true);
     coneCache.set(key, g);
   }
   return g;
@@ -137,10 +183,11 @@ interface GlowProps {
   base?: number;
   blink?: number;
   phase?: number;
+  tier?: GlowTier;
 }
 
-export function Glow({ position, color = LIGHT.warm, size = 1.6, base = 1, blink = 0, phase = 0 }: GlowProps) {
-  return <sprite position={position} scale={[size, size, 1]} material={glowMat(color, base, blink, phase)} raycast={noRay} renderOrder={3} />;
+export function Glow({ position, color = LIGHT.warm, size = 1.6, base = 1, blink = 0, phase = 0, tier = "core" }: GlowProps) {
+  return <sprite position={position} scale={[size, size, 1]} material={glowMat(color, base, blink, phase, tier)} raycast={noRay} renderOrder={3} />;
 }
 
 interface PoolProps {
@@ -150,11 +197,20 @@ interface PoolProps {
   base?: number;
   /** Stretch factor along local x. */
   stretch?: number;
+  tier?: GlowTier;
 }
 
-export function Pool({ position, radius, color = LIGHT.sodium, base = 0.4, stretch = 1 }: PoolProps) {
+export function Pool({ position, radius, color = LIGHT.sodium, base = 0.4, stretch = 1, tier = "balanced" }: PoolProps) {
   return (
-    <mesh geometry={plane} material={poolMat(color, base)} position={position} rotation={[-Math.PI / 2, 0, 0]} scale={[radius * 2 * stretch, radius * 2, 1]} raycast={noRay} renderOrder={2} />
+    <mesh
+      geometry={plane}
+      material={poolMat(color, base, tier)}
+      position={position}
+      rotation={[-Math.PI / 2, 0, 0]}
+      scale={[radius * 2 * stretch, radius * 2, 1]}
+      raycast={noRay}
+      renderOrder={2}
+    />
   );
 }
 

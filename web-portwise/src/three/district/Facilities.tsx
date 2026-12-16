@@ -17,6 +17,8 @@ import { ShipGate } from "../ShipGate";
 import { STORAGE_IDS, fillTone, storageAt } from "@/sim/storage";
 import { simT, useSimTick } from "@/sim/simStore";
 import { cn } from "@/lib/utils";
+import { useLocale } from "@/state/i18n";
+import { txFacility } from "@/state/domainI18n";
 
 const KIND_TONE: Record<string, ChipTone> = {
   rail: "harbor",
@@ -44,9 +46,11 @@ function ChipFill({ id }: { id: string }) {
 
 /** Makes a facility hoverable/clickable and pins its name chip (always on the Logistics page). */
 function FacilityShell({ id, children }: { id: string; children: ReactNode }) {
+  const locale = useLocale();
   const f = facilityById(id);
   const { selection, hovered, view, open } = usePort();
   if (!f) return null;
+  const lf = txFacility(f, locale);
   const selected = selection?.kind === "facility" && selection.id === id;
   const hot = hovered?.kind === "facility" && hovered.id === id;
   const show = selected || hot || view === "logistics";
@@ -56,7 +60,7 @@ function FacilityShell({ id, children }: { id: string; children: ReactNode }) {
       <Selectable sel={{ kind: "facility", id }}>{children}</Selectable>
       {show ? (
         <Chip3D position={[f.x, f.h + 3, f.z]} tone={KIND_TONE[f.kind] ?? "ink"} active={selected} onClick={() => open({ kind: "facility", id })}>
-          {f.short}
+          {lf.short}
           {isStorage ? <ChipFill id={id} /> : null}
         </Chip3D>
       ) : null}
@@ -99,7 +103,7 @@ const ColdHub = memo(function ColdHub() {
     <group>
       <Lot x={60} z={-137.5} w={40} d={37} />
       <Shed x={60} z={-143} w={36} d={22} h={12} kind="flat" wall="#F6F8F8" roof="#D5DDE0" doors={6} canopy band="#2C6FB0" units={4} label="COLD CHAIN HUB" labelColor="#2C6FB0" />
-      <InstMesh items={reefers} />
+      <InstMesh items={reefers} shadow={false} />
       <mesh geometry={unitBox} material={mat("#8C8578")} position={[52, 2.2, -152]} scale={[12, 0.3, 0.5]} />
       <Glow position={[73, 6, -131]} color="#8CC4FF" size={2.6} />
     </group>
@@ -142,7 +146,7 @@ const Customs = memo(function Customs() {
       <Text font={FONT_URL} fontSize={1.2} color={COLORS.ink} position={[150, 10.6, -141.9]} anchorX="center">
         ICA CHECKPOINT
       </Text>
-      <InstMesh items={parked} />
+      <InstMesh items={parked} shadow={false} />
       <GroundLabel x={140} z={-120.4} text="ICA SCAN LANE" size={1.4} color="#B8441A" />
       <Mast x={240} z={-135} h={14} />
     </group>
@@ -172,7 +176,7 @@ const Staging = memo(function Staging() {
     <group>
       <Lot x={380} z={-137.5} w={98} d={37} color="#DCD5C6" />
       <InstMesh items={stalls} shadow={false} />
-      <InstMesh items={trucks} />
+      <InstMesh items={trucks} shadow={false} />
       <Office x={334} z={-121} w={5} d={4} h={3.4} stripe={COLORS.amber} />
       <mesh geometry={unitBox} material={mat(COLORS.amber)} position={[328, 1, -124]} scale={[0.16, 0.16, 5]} />
       <GroundLabel x={340} z={-120.4} text="TRUCK STAGING · BOOKED SLOTS ONLY" size={1.5} />
@@ -206,7 +210,7 @@ const TruckStop = memo(function TruckStop() {
       <Text font={FONT_URL} fontSize={0.6} color="#FFFFFF" position={[349, 8.6, -75.8]} anchorX="center" anchorY="middle">
         DIESEL · LNG
       </Text>
-      <InstMesh items={trucks} />
+      <InstMesh items={trucks} shadow={false} />
     </group>
   );
 });
@@ -228,7 +232,7 @@ const SeastarDc = memo(function SeastarDc() {
       <Lot x={220} z={-196.5} w={140} d={66} />
       <Shed x={220} z={-207} w={130} d={40} h={14} kind="flat" wall="#F2EEE6" roof="#C9D2D6" doors={24} canopy band={COLORS.signal} label="SEASTAR LOGISTICS · DISTRIBUTION CENTER" labelColor={COLORS.ink} />
       <InstMesh items={panels} shadow={false} rough={0.3} metal={0.4} />
-      <InstMesh items={trailers} />
+      <InstMesh items={trailers} shadow={false} />
       <Office x={150} z={-176} w={10} d={8} h={9.6} band={COLORS.ink} stripe={COLORS.signal} />
       <Mast x={200} z={-172} h={14} />
       <Mast x={260} z={-172} h={14} />
@@ -252,7 +256,7 @@ const Mnr = memo(function Mnr() {
   return (
     <group>
       <Lot x={385} z={-196.5} w={90} d={66} color="#DCD5C6" />
-      <InstMesh items={stacks} />
+      <InstMesh items={stacks} shadow={false} />
       <Shed x={416} z={-212} w={22} d={28} h={9} kind="gable" doors={3} band={COLORS.moss} />
       <Part position={[416, 4, -190]} scale={[18, 0.4, 8]} color="#F6F3EC" />
       {[-8, 8].map((dx) => [-3.5, 3.5].map((dz) => <Part key={`${dx}${dz}`} position={[416 + dx, 2, -190 + dz]} scale={[0.35, 4, 0.35]} color="#C9C2B3" />))}
@@ -301,7 +305,7 @@ const Seafood = memo(function Seafood() {
           <mesh geometry={unitCyl} material={mat("#3A4250")} position={[x, 8.05, -178]} scale={[3.4, 0.1, 3.4]} />
         </group>
       ))}
-      <InstMesh items={reefers} />
+      <InstMesh items={reefers} shadow={false} />
     </group>
   );
 });
@@ -325,7 +329,7 @@ const Steel = memo(function Steel() {
           <Glow position={[x, 32.6, -190]} color={LIGHT.red} size={2} blink={1.8} phase={x} />
         </group>
       ))}
-      <InstMesh items={coils} cyl />
+      <InstMesh items={coils} cyl shadow={false} />
       <mesh geometry={unitBox} material={litMat("#3A2A22", "#FF8A3D", 1.6)} position={[-200, 3, -195.9]} scale={[8, 6, 0.1]} />
     </group>
   );

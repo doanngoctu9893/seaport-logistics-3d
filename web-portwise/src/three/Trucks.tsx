@@ -11,6 +11,7 @@ import { Chip3D } from "./Chip3D";
 import { Glow, LIGHT, Pool } from "./nightLights";
 import { usePort } from "@/state/PortProvider";
 import { nightFx } from "@/state/nightMode";
+import { useT } from "@/state/i18n";
 
 interface Leg {
   kind: "move" | "wait";
@@ -85,31 +86,30 @@ export function TruckModel({ cab, containerColor, itv, boxRef }: TruckModelProps
       <Part position={[1.9, 1.05, 0]} scale={[1.5, itv ? 1.2 : 1.7, 1.35]} color={cab} />
       <mesh geometry={unitBox} material={mat(COLORS.ink)} position={[2.66, itv ? 1.3 : 1.45, 0]} scale={[0.04, 0.5, 1.1]} />
       <Part position={[-0.5, 0.55, 0]} scale={[3.6, 0.25, 1.2]} color="#2F343C" />
-      {[2.0, 0.2, -1.6].map((x) =>
-        [-0.6, 0.6].map((z) => (
-          <mesh key={`${x}${z}`} geometry={unitBox} material={mat("#1B1D22")} position={[x, 0.35, z]} scale={[0.7, 0.7, 0.25]} />
-        )),
-      )}
+      <mesh geometry={unitBox} material={mat("#1B1D22")} position={[0.1, 0.33, 0]} scale={[4.4, 0.5, 1.28]} />
       <mesh ref={boxRef} geometry={unitBox} material={mat(containerColor)} position={[-0.5, 1.32, 0]} scale={[3.0, 1.25, 1.26]} castShadow />
       {[0.45, -0.45].map((z) => (
         <group key={z}>
-          <Glow position={[2.75, 0.85, z]} color={LIGHT.white} size={1.1} />
-          <Glow position={[-2.35, 0.6, z * 1.1]} color={LIGHT.red} size={0.8} base={0.85} />
+          <Glow position={[2.75, 0.85, z]} color={LIGHT.white} size={1.1} tier="balanced" />
+          <Glow position={[-2.35, 0.6, z * 1.1]} color={LIGHT.red} size={0.8} base={0.85} tier="balanced" />
         </group>
       ))}
-      <Pool position={[6.2, 0.06, 0]} radius={2.4} stretch={1.7} color={LIGHT.white} base={0.32} />
-      {itv ? <Glow position={[1.9, 1.85, 0]} color={LIGHT.sodium} size={1} blink={1.1} /> : null}
+      <Pool position={[6.2, 0.06, 0]} radius={2.4} stretch={1.7} color={LIGHT.white} base={0.32} tier="detail" />
+      {itv ? <Glow position={[1.9, 1.85, 0]} color={LIGHT.sodium} size={1} blink={1.1} tier="balanced" /> : null}
     </group>
   );
 }
 
 function TruckLabel({ truck }: { truck: TruckT }) {
+  const t = useT();
   const { selection, view, open } = usePort();
   const selected = selection?.kind === "truck" && selection.id === truck.id;
   const shipmentFocus = selection?.kind === "shipment" && selection.id === truck.shipmentId;
   const gateHot = view === "overview" && truck.id === "XD3390H";
   if (!selected && !shipmentFocus && !gateHot) return null;
-  const text = shipmentFocus || selected ? `TRUCK ${truck.plate} · ${truck.gate ? `via ${truck.gate}` : truck.carrier}` : `${truck.plate} · Queued 18 min`;
+  const via = truck.gate ? t("truck.viaGate", { gate: truck.gate }) : truck.carrier;
+  const text =
+    shipmentFocus || selected ? t("truck.chipPrefix", { plate: truck.plate, via }) : t("truck.chipQueued", { plate: truck.plate });
   return (
     <Chip3D position={[0, 4.6, 0]} tone={gateHot && !selected ? "amber" : "signal"} active={selected || shipmentFocus} onClick={() => open({ kind: "truck", id: truck.id })}>
       <span className="font-mono">{text}</span>
@@ -274,11 +274,18 @@ function TruckTrails() {
   );
 
   const scratch = useMemo(() => ({ pose: { leg: tracks[0].tl.legs[0], x: 0, z: 0 } as Pose, xs: new Float32Array(TRAIL_SEGS + 1), zs: new Float32Array(TRAIL_SEGS + 1) }), [tracks]);
+  const lastState = useRef<{ t: number; sel: string | null }>({ t: Number.NaN, sel: null });
 
   useFrame(() => {
     const mix = nightFx.mix;
     dayMat.uniforms.uOpacity.value = (1 - mix) * 0.42;
     nightMat.uniforms.uOpacity.value = mix * 0.62;
+
+    const now = simT();
+    const curSel = selRef.current;
+    if (now === lastState.current.t && curSel === lastState.current.sel) return;
+    lastState.current.t = now;
+    lastState.current.sel = curSel;
 
     const pos = geometry.attributes.position as THREE.BufferAttribute;
     const alpha = geometry.attributes.aAlpha as THREE.BufferAttribute;
@@ -286,7 +293,6 @@ function TruckTrails() {
     const P = pos.array as Float32Array;
     const A = alpha.array as Float32Array;
     const S = sel.array as Float32Array;
-    const now = simT();
     const { pose, xs, zs } = scratch;
     const per = (TRAIL_SEGS + 1) * 2;
 

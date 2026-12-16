@@ -21,6 +21,8 @@ import { FONT_URL } from "./Terrain";
 import { Glow, LIGHT, Pool, litMat } from "./nightLights";
 import { usePort } from "@/state/PortProvider";
 import { seaState } from "@/sim/weatherFx";
+import { useLocale, useT } from "@/state/i18n";
+import { txEtaLabel, txShipClassMeta } from "@/state/domainI18n";
 
 const BEAM = 7.6;
 const HULL_H = 4.2;
@@ -302,6 +304,8 @@ const fmtKn = (kn: number): string => `${kn.toFixed(1)} kn`;
 /** Floating label: cargo progress alongside, or the AIS movement state while the ship is on the move. */
 function VesselLabel({ vessel, y }: { vessel: Vessel; y: number }) {
   useSimTick();
+  const locale = useLocale();
+  const t = useT();
   const { selection, view, open } = usePort();
   const selected = selection?.kind === "vessel" && selection.id === vessel.id;
   if (!(selected || view === "overview" || view === "vessels")) return null;
@@ -310,29 +314,29 @@ function VesselLabel({ vessel, y }: { vessel: Vessel; y: number }) {
   let text = vessel.short;
   let tone: ChipTone = "signal";
   let pulse = false;
-  const eta = call?.etaSec != null ? ` · ${call.etaLabel} ${fmtClock(call.etaSec)}` : "";
+  const eta = call?.etaSec != null ? ` · ${txEtaLabel(call.etaLabel, locale)} ${fmtClock(call.etaSec)}` : "";
   if (call && call.phase !== "alongside") {
     if (call.phase === "sailed") return null;
     tone = call.lost ? "brick" : call.phase === "anchored" ? "amber" : "harbor";
     pulse = call.phase === "berthing" || call.phase === "unberthing";
     text =
       call.phase === "anchored"
-        ? `${vessel.short} · At anchor${eta}`
+        ? `${vessel.short} · ${t("chip.atAnchor")}${eta}`
         : call.phase === "berthing"
-          ? `${vessel.short} · Berthing · tugs fast`
+          ? `${vessel.short} · ${t("chip.berthing")}`
           : call.phase === "unberthing"
-            ? `${vessel.short} · Unberthing · tugs fast`
+            ? `${vessel.short} · ${t("chip.unberthing")}`
             : call.phase === "outbound"
-              ? `${vessel.short} · Outbound ${fmtKn(call.sog)}`
+              ? `${vessel.short} · ${t("chip.outbound", { sog: fmtKn(call.sog) })}`
               : `${vessel.short} · ${fmtKn(call.sog)}${eta}`;
   } else if (call && vessel.id !== "orient-lotus") {
     tone = "moss";
-    text = `${vessel.short} · Cargo complete${eta}`;
+    text = `${vessel.short} · ${t("chip.cargoComplete")}${eta}`;
   } else if (vessel.status === "loading") {
-    text = `${vessel.short} · Loading ${Math.round((live.loaded / vessel.loadTotal) * 100)}%`;
+    text = `${vessel.short} · ${t("chip.loading", { pct: Math.round((live.loaded / vessel.loadTotal) * 100) })}`;
     tone = "moss";
   } else {
-    text = `${vessel.short} · Discharging ${Math.round((live.discharged / vessel.dischargeTotal) * 100)}%`;
+    text = `${vessel.short} · ${t("chip.discharging", { pct: Math.round((live.discharged / vessel.dischargeTotal) * 100) })}`;
   }
   return (
     <Chip3D position={[0, y, 0]} tone={tone} pulse={pulse} active={selected} onClick={() => open({ kind: "vessel", id: vessel.id })}>
@@ -477,6 +481,8 @@ export function PortCallVessel({ vessel }: { vessel: Vessel }) {
  */
 function TransitLabel({ tr }: { tr: Transit }) {
   useSimTick();
+  const locale = useLocale();
+  const t = useT();
   const { view } = usePort();
   const filter = useShipFilter();
   const fix = useMemo(newFix, []);
@@ -485,11 +491,13 @@ function TransitLabel({ tr }: { tr: Transit }) {
   const f = aisFix(tr.id, simT(), fix);
   if (Math.abs(f.x) > (isFiltered ? 820 : 360)) return null;
   const meta = shipClassMeta(tr.cls);
-  const motion = tr.kind === "anchored" ? "At anchor" : `${fmtKn(f.sog)} ${f.cog > 180 ? "← westbound" : "→ eastbound"}`;
+  const lmeta = txShipClassMeta(meta, locale);
+  const motion =
+    tr.kind === "anchored" ? t("chip.atAnchor") : `${fmtKn(f.sog)} ${f.cog > 180 ? t("chip.westbound") : t("chip.eastbound")}`;
   return (
     <Chip3D position={[0, DECK_Y + (tr.cls === "bulk" ? 10 : 8), 0]} tone={tr.cls === "container" ? "ink" : meta.tone}>
       <span className="font-mono text-slate">
-        {tr.name} · {tr.cls === "container" ? "" : `${meta.one} · `}
+        {tr.name} · {tr.cls === "container" ? "" : `${lmeta.one} · `}
         {motion}
       </span>
     </Chip3D>

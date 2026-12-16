@@ -78,10 +78,10 @@ export function Fence({ x, z, w, d, h = 1.3, t = 0.14, color = "#A39B8B", open =
   const m = mat(color);
   return (
     <group position={[x, h / 2, z]}>
-      <mesh geometry={unitBox} material={m} position={[0, 0, -d / 2]} scale={[w, h, t]} castShadow />
-      {open ? null : <mesh geometry={unitBox} material={m} position={[0, 0, d / 2]} scale={[w, h, t]} castShadow />}
-      <mesh geometry={unitBox} material={m} position={[-w / 2, 0, 0]} scale={[t, h, d]} castShadow />
-      <mesh geometry={unitBox} material={m} position={[w / 2, 0, 0]} scale={[t, h, d]} castShadow />
+      <mesh geometry={unitBox} material={m} position={[0, 0, -d / 2]} scale={[w, h, t]} />
+      {open ? null : <mesh geometry={unitBox} material={m} position={[0, 0, d / 2]} scale={[w, h, t]} />}
+      <mesh geometry={unitBox} material={m} position={[-w / 2, 0, 0]} scale={[t, h, d]} />
+      <mesh geometry={unitBox} material={m} position={[w / 2, 0, 0]} scale={[t, h, d]} />
     </group>
   );
 }
@@ -146,13 +146,13 @@ export function Shed({ x, z, w, d, h, wall = "#EFEBE2", roof = "#B9C6CC", kind =
         <>
           <Part position={[0, canopyY, d / 2 + 1.6]} scale={[w, 0.25, 3.2]} color={roof} />
           {Array.from({ length: lampCount }, (_, i) => (
-            <Glow key={`cg${i}`} position={[-w / 2 + ((i + 0.5) * w) / lampCount, canopyY - 0.4, d / 2 + 2.4]} color={LIGHT.sodium} size={2.2} base={0.8} />
+            <Glow key={`cg${i}`} position={[-w / 2 + ((i + 0.5) * w) / lampCount, canopyY - 0.4, d / 2 + 2.4]} color={LIGHT.sodium} size={2.2} base={0.8} tier="detail" />
           ))}
         </>
       ) : null}
       {Array.from({ length: units }, (_, i) => (
         <group key={`u${i}`} position={[-w / 2 + ((i + 0.5) * w) / units, roofTop, (i % 2 === 0 ? -1 : 1) * d * 0.18]}>
-          <mesh geometry={unitBox} material={mat("#C9CED1")} position={[0, 0.7, 0]} scale={[3, 1.4, 2.2]} castShadow />
+          <mesh geometry={unitBox} material={mat("#C9CED1")} position={[0, 0.7, 0]} scale={[3, 1.4, 2.2]} />
           <mesh geometry={unitCyl} material={mat("#3A4250")} position={[0, 1.42, 0]} scale={[1.5, 0.06, 1.5]} />
         </group>
       ))}
@@ -184,9 +184,9 @@ export function Office({ x, z, w, d, h, wall = "#F4F1EA", band = COLORS.ink, roo
 export function Mast({ x, z, h = 16 }: { x: number; z: number; h?: number }) {
   return (
     <group position={[x, 0, z]}>
-      <mesh geometry={unitCyl} material={mat("#8C8578")} position={[0, h / 2, 0]} scale={[0.3, h, 0.3]} castShadow />
+      <mesh geometry={unitCyl} material={mat("#8C8578")} position={[0, h / 2, 0]} scale={[0.3, h, 0.3]} />
       <mesh geometry={unitBox} material={litMat("#F6F3EC", LIGHT.sodium, 2.2)} position={[0, h + 0.1, 0]} scale={[2.2, 0.5, 2.2]} />
-      <Glow position={[0, h - 0.4, 0]} color={LIGHT.sodium} size={5} />
+      <Glow position={[0, h - 0.4, 0]} color={LIGHT.sodium} size={5} tier="balanced" />
       <LightCone position={[0, h - 0.4, 0]} height={h - 0.5} radius={6.5} color={LIGHT.sodium} base={0.045} />
       <Pool position={[0, 0.09, 0]} radius={14} color={LIGHT.sodium} base={0.32} />
     </group>

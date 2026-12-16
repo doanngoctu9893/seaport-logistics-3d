@@ -1,12 +1,14 @@
 import { memo, useMemo, useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Snowflake } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { SIM_START_SEC, fmtClock, fmtDuration } from "@/sim/constants";
-import { fillTone, storageAt, unitShort } from "@/sim/storage";
+import { SIM_START_SEC, fmtClock } from "@/sim/constants";
+import { fillTone, storageAt } from "@/sim/storage";
 import type { StorageEvent, StorageLive, ZoneStock } from "@/sim/storage";
+import { formatDurationLoc, formatNumber, i18n, useLocale, useT } from "@/state/i18n";
+import type { Locale } from "@/state/i18n";
+import { txStorageCargo, txStorageCompactLabel, txStorageMeta, txStorageVia, txStorageZone } from "@/state/domainI18n";
 import { StatusChip } from "./primitives";
 
-const nf = new Intl.NumberFormat("en-US");
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 const fmtTemp = (c: number): string => `${c < 0 ? "−" : "+"}${Math.abs(c).toFixed(1)} °C`;
 const TONE_TEXT = { moss: "text-moss", amber: "text-[#9A6A08]", brick: "text-brick" } as const;
@@ -35,22 +37,27 @@ function Sparkline({ values, capacity }: { values: number[]; capacity: number })
 
 /** Big live headline: stock / capacity, fill %, free space, last-hour flow and the 1-hour trend. */
 function Headline({ live }: { live: StorageLive }) {
+  const locale = useLocale();
+  const t = useT();
   const p = live.profile;
+  const meta = txStorageMeta(p, locale);
   const tone = fillTone(live.fill);
   const net = live.inLastHour - live.outLastHour;
   return (
     <div className="rounded-[12px] bg-sand/60 p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11.5px] font-medium text-slate">Stored now</p>
+          <p className="text-[11.5px] font-medium text-slate">{t("storage.storedNow")}</p>
           <p className="mt-0.5 whitespace-nowrap font-mono text-[22px] font-bold leading-none text-ink tnum">
-            {nf.format(live.total)}
-            <span className="ml-1 text-[12px] font-semibold text-slate">/ {nf.format(p.capacity)} {p.unit}</span>
+            {formatNumber(live.total, locale)}
+            <span className="ml-1 text-[12px] font-semibold text-slate">
+              / {formatNumber(p.capacity, locale)} {meta.unit}
+            </span>
           </p>
         </div>
         <div className="text-right">
           <p className={cn("font-mono text-[22px] font-bold leading-none tnum", TONE_TEXT[tone])}>{pct(live.fill)}</p>
-          <p className="mt-1 text-[11px] text-slate">full</p>
+          <p className="mt-1 text-[11px] text-slate">{t("storage.full")}</p>
         </div>
       </div>
       <div className="relative mt-2.5 h-2.5 overflow-hidden rounded-full bg-paper pw-hatch">
@@ -61,28 +68,28 @@ function Headline({ live }: { live: StorageLive }) {
       </div>
       <div className="mt-2.5 grid grid-cols-3 gap-2 text-[11px]">
         <div>
-          <p className="text-slate">Free</p>
-          <p className="font-mono text-[13px] font-bold text-ink tnum">{nf.format(live.free)}</p>
+          <p className="text-slate">{t("storage.free")}</p>
+          <p className="font-mono text-[13px] font-bold text-ink tnum">{formatNumber(live.free, locale)}</p>
         </div>
         <div>
           <p className="flex items-center gap-1 text-slate">
-            <ArrowDownToLine className="h-3 w-3 text-moss" /> In 1 h
+            <ArrowDownToLine className="h-3 w-3 text-moss" /> {t("storage.in1h")}
           </p>
-          <p className="font-mono text-[13px] font-bold text-moss tnum">+{nf.format(live.inLastHour)}</p>
+          <p className="font-mono text-[13px] font-bold text-moss tnum">+{formatNumber(live.inLastHour, locale)}</p>
         </div>
         <div>
           <p className="flex items-center gap-1 text-slate">
-            <ArrowUpFromLine className="h-3 w-3 text-harbor" /> Out 1 h
+            <ArrowUpFromLine className="h-3 w-3 text-harbor" /> {t("storage.out1h")}
           </p>
-          <p className="font-mono text-[13px] font-bold text-harbor tnum">−{nf.format(live.outLastHour)}</p>
+          <p className="font-mono text-[13px] font-bold text-harbor tnum">−{formatNumber(live.outLastHour, locale)}</p>
         </div>
       </div>
       <div className="mt-2 border-t border-hairline/80 pt-2">
         <div className="flex items-center justify-between text-[11px] text-slate">
-          <span>Last hour</span>
+          <span>{t("storage.lastHour")}</span>
           <span className={cn("font-mono font-semibold tnum", net >= 0 ? "text-moss" : "text-harbor")}>
-            Net {net >= 0 ? "+" : "−"}
-            {nf.format(Math.abs(net))} {unitShort(p.unit)}
+            {t("storage.net")} {net >= 0 ? "+" : "−"}
+            {formatNumber(Math.abs(net), locale)} {meta.unitShort}
           </span>
         </div>
         <Sparkline values={live.trend} capacity={p.capacity} />
@@ -92,11 +99,15 @@ function Headline({ live }: { live: StorageLive }) {
 }
 
 /** Warehouse floor as a grid of bays: each cell is one bay, coloured by the cargo stored there. */
-function RackMap({ live, focus, onFocus }: { live: StorageLive; focus: string | null; onFocus: (id: string | null) => void }) {
+function RackMap({ facilityId, live, focus, onFocus }: { facilityId: string; live: StorageLive; focus: string | null; onFocus: (id: string | null) => void }) {
+  const locale = useLocale();
+  const t = useT();
   const p = live.profile;
+  const meta = txStorageMeta(p, locale);
   return (
     <div className="flex flex-col gap-2">
       {live.zones.map((z) => {
+        const lz = txStorageZone(facilityId, z.zone, locale);
         const cells = Math.max(6, Math.round((z.zone.capacity / p.capacity) * MAP_CELLS));
         const perCell = z.zone.capacity / cells;
         const colors: string[] = [];
@@ -111,7 +122,7 @@ function RackMap({ live, focus, onFocus }: { live: StorageLive; focus: string | 
         return (
           <div key={z.zone.id} className={cn("transition-opacity duration-300", isDim && "opacity-35")}>
             <div className="mb-1 flex items-center gap-1.5 text-[11px]">
-              <span className="font-semibold text-ink">{z.zone.name}</span>
+              <span className="font-semibold text-ink">{lz.name}</span>
               {z.activeDir ? <MoveTag dir={z.activeDir} /> : null}
               <span className="ml-auto font-mono text-slate tnum">{pct(z.fill)}</span>
             </div>
@@ -135,19 +146,19 @@ function RackMap({ live, focus, onFocus }: { live: StorageLive; focus: string | 
           </div>
         );
       })}
-      <p className="text-[10.5px] text-slate">
-        1 cell ≈ {nf.format(Math.round(p.capacity / MAP_CELLS))} {unitShort(p.unit)} · empty bays outlined
-      </p>
+      <p className="text-[10.5px] text-slate">{t("storage.cellLegend", { per: formatNumber(Math.round(p.capacity / MAP_CELLS), locale), unit: meta.unitShort })}</p>
     </div>
   );
 }
 
 /** Tanks or silos drawn as level gauges in the colour of the product they hold. */
-function TankMap({ live, focus, onFocus }: { live: StorageLive; focus: string | null; onFocus: (id: string | null) => void }) {
+function TankMap({ facilityId, live, focus, onFocus }: { facilityId: string; live: StorageLive; focus: string | null; onFocus: (id: string | null) => void }) {
+  const locale = useLocale();
   const cols = live.zones.length > 8 ? "grid-cols-5" : "grid-cols-4";
   return (
     <div className={cn("grid gap-x-2 gap-y-3", cols)}>
       {live.zones.map((z) => {
+        const lz = txStorageZone(facilityId, z.zone, locale);
         const color = live.profile.cargo.find((c) => c.id === z.zone.cargoId)?.color ?? "#8A93A3";
         const isDim = focus !== null && z.zone.cargoId !== focus;
         return (
@@ -172,9 +183,9 @@ function TankMap({ live, focus, onFocus }: { live: StorageLive; focus: string | 
                 </span>
               ) : null}
             </div>
-            <p className="mt-1 text-[11px] font-bold text-ink">{z.zone.name}</p>
+            <p className="mt-1 text-[11px] font-bold text-ink">{lz.name}</p>
             <p className="font-mono text-[10.5px] text-slate tnum">{z.isIdle ? "—" : pct(z.fill)}</p>
-            <p className="max-w-full truncate text-[10px] text-slate">{z.zone.note}</p>
+            <p className="max-w-full truncate text-[10px] text-slate">{lz.note}</p>
           </div>
         );
       })}
@@ -183,16 +194,18 @@ function TankMap({ live, focus, onFocus }: { live: StorageLive; focus: string | 
 }
 
 function MoveTag({ dir }: { dir: "in" | "out" }) {
+  const t = useT();
   return (
     <span className={cn("inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[9.5px] font-bold uppercase tracking-wide", dir === "in" ? "bg-moss-soft text-moss" : "bg-harbor-soft text-harbor")}>
       {dir === "in" ? <ArrowDownToLine className="h-2.5 w-2.5" strokeWidth={3} /> : <ArrowUpFromLine className="h-2.5 w-2.5" strokeWidth={3} />}
-      {dir === "in" ? "Putaway" : "Picking"}
+      {dir === "in" ? t("storage.putaway") : t("storage.picking")}
     </span>
   );
 }
 
 /** Stacked share bar plus one row per cargo type. Hovering a row highlights where that cargo sits. */
-function CargoMix({ live, focus, onFocus }: { live: StorageLive; focus: string | null; onFocus: (id: string | null) => void }) {
+function CargoMix({ facilityId, live, focus, onFocus }: { facilityId: string; live: StorageLive; focus: string | null; onFocus: (id: string | null) => void }) {
+  const locale = useLocale();
   const p = live.profile;
   const rows = useMemo(() => [...live.cargo].sort((a, b) => b.qty - a.qty), [live.cargo]);
   return (
@@ -208,36 +221,41 @@ function CargoMix({ live, focus, onFocus }: { live: StorageLive; focus: string |
         <div className="h-full flex-1 pw-hatch" />
       </div>
       <ul className="mt-2">
-        {rows.map((c) => (
-          <li key={c.line.id}>
-            <button
-              type="button"
-              onMouseEnter={() => onFocus(c.line.id)}
-              onMouseLeave={() => onFocus(null)}
-              onFocus={() => onFocus(c.line.id)}
-              onBlur={() => onFocus(null)}
-              onClick={() => onFocus(focus === c.line.id ? null : c.line.id)}
-              data-haptic="off"
-              className={cn("flex w-full items-center gap-2.5 rounded-[9px] px-1.5 py-1.5 text-left transition-colors", focus === c.line.id ? "bg-sand" : "hover:bg-sand/60")}
-            >
-              <span className="h-3 w-3 shrink-0 rounded-[3px]" style={{ background: c.line.color }} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12.5px] font-semibold text-ink">{c.line.label}</span>
-                <span className="block truncate text-[11px] text-slate">{c.line.detail}</span>
-              </span>
-              <span className="text-right">
-                <span className="block font-mono text-[12.5px] font-bold text-ink tnum">{nf.format(c.qty)}</span>
-                <span className="block font-mono text-[10.5px] text-slate tnum">{pct(c.share)}</span>
-              </span>
-            </button>
-          </li>
-        ))}
+        {rows.map((c) => {
+          const lc = txStorageCargo(facilityId, c.line, locale);
+          return (
+            <li key={c.line.id}>
+              <button
+                type="button"
+                onMouseEnter={() => onFocus(c.line.id)}
+                onMouseLeave={() => onFocus(null)}
+                onFocus={() => onFocus(c.line.id)}
+                onBlur={() => onFocus(null)}
+                onClick={() => onFocus(focus === c.line.id ? null : c.line.id)}
+                data-haptic="off"
+                className={cn("flex w-full items-center gap-2.5 rounded-[9px] px-1.5 py-1.5 text-left transition-colors", focus === c.line.id ? "bg-sand" : "hover:bg-sand/60")}
+              >
+                <span className="h-3 w-3 shrink-0 rounded-[3px]" style={{ background: c.line.color }} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12.5px] font-semibold text-ink">{lc.label}</span>
+                  <span className="block truncate text-[11px] text-slate">{lc.detail}</span>
+                </span>
+                <span className="text-right">
+                  <span className="block font-mono text-[12.5px] font-bold text-ink tnum">{formatNumber(c.qty, locale)}</span>
+                  <span className="block font-mono text-[10.5px] text-slate tnum">{pct(c.share)}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
 }
 
-function ZoneRow({ z, unit }: { z: ZoneStock; unit: string }) {
+function ZoneRow({ facilityId, z, unit }: { facilityId: string; z: ZoneStock; unit: string }) {
+  const locale = useLocale();
+  const lz = txStorageZone(facilityId, z.zone, locale);
   const tone = fillTone(z.fill);
   const isOffTemp = z.tempC !== undefined && z.zone.setC !== undefined && Math.abs(z.tempC - z.zone.setC) > 0.9;
   return (
@@ -245,10 +263,10 @@ function ZoneRow({ z, unit }: { z: ZoneStock; unit: string }) {
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-[12.5px] font-semibold text-ink">{z.zone.name}</span>
+            <span className="truncate text-[12.5px] font-semibold text-ink">{lz.name}</span>
             {z.activeDir ? <MoveTag dir={z.activeDir} /> : null}
           </span>
-          <span className="block truncate text-[11px] text-slate">{z.zone.note}</span>
+          <span className="block truncate text-[11px] text-slate">{lz.note}</span>
         </span>
         {z.tempC !== undefined ? (
           <span className={cn("flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tnum", isOffTemp ? "bg-amber-soft text-[#9A6A08]" : "bg-harbor-soft text-harbor")}>
@@ -257,7 +275,7 @@ function ZoneRow({ z, unit }: { z: ZoneStock; unit: string }) {
           </span>
         ) : null}
         <span className="w-[86px] text-right font-mono text-[11.5px] text-slate tnum">
-          <span className="font-bold text-ink">{nf.format(z.qty)}</span>/{nf.format(z.zone.capacity)}
+          <span className="font-bold text-ink">{formatNumber(z.qty, locale)}</span>/{formatNumber(z.zone.capacity, locale)}
         </span>
       </div>
       <div className="mt-1.5 flex items-center gap-2">
@@ -271,9 +289,13 @@ function ZoneRow({ z, unit }: { z: ZoneStock; unit: string }) {
   );
 }
 
-function MoveRow({ e, live, t, isNext }: { e: StorageEvent; live: StorageLive; t: number; isNext?: boolean }) {
+function MoveRow({ facilityId, e, live, simNow, isNext }: { facilityId: string; e: StorageEvent; live: StorageLive; simNow: number; isNext?: boolean }) {
+  const locale = useLocale();
+  const t = useT();
   const cargo = live.profile.cargo.find((c) => c.id === e.cargoId);
   const zone = live.profile.zones.find((z) => z.id === e.zoneId);
+  const lc = cargo ? txStorageCargo(facilityId, cargo, locale) : undefined;
+  const lz = zone ? txStorageZone(facilityId, zone, locale) : undefined;
   const isIn = e.dir === "in";
   return (
     <li className={cn("flex items-center gap-2.5 rounded-[9px] px-1.5 py-1.5", isNext && "border border-dashed border-hairline bg-paper")}>
@@ -283,18 +305,20 @@ function MoveRow({ e, live, t, isNext }: { e: StorageEvent; live: StorageLive; t
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: cargo?.color }} />
-          <span className="truncate text-[12px] font-semibold text-ink">{cargo?.label}</span>
+          <span className="truncate text-[12px] font-semibold text-ink">{lc?.label}</span>
         </span>
         <span className="block truncate text-[11px] text-slate">
-          {e.via} → {zone?.name}
+          {txStorageVia(e.via, locale)} → {lz?.name}
         </span>
       </span>
       <span className="text-right">
         <span className={cn("block font-mono text-[12px] font-bold tnum", isIn ? "text-moss" : "text-harbor")}>
           {isIn ? "+" : "−"}
-          {nf.format(e.qty)}
+          {formatNumber(e.qty, locale)}
         </span>
-        <span className="block font-mono text-[10.5px] text-slate tnum">{isNext ? `in ${fmtDuration(e.t - t)}` : fmtClock(SIM_START_SEC + e.t, true)}</span>
+        <span className="block font-mono text-[10.5px] text-slate tnum">
+          {isNext ? t("common.in", { dur: formatDurationLoc(e.t - simNow, locale) }) : fmtClock(SIM_START_SEC + e.t, true)}
+        </span>
       </span>
     </li>
   );
@@ -306,30 +330,31 @@ type Tab = "map" | "cargo" | "zones";
  * Live storage detail for a warehouse or storage site: what is stored, how full it is and what is moving.
  * Every number derives from the sim clock, so it replays with the time bar.
  */
-export const StoragePanel = memo(function StoragePanel({ facilityId, t }: { facilityId: string; t: number }) {
+export const StoragePanel = memo(function StoragePanel({ facilityId, t: simNow }: { facilityId: string; t: number }) {
+  const locale = useLocale();
+  const t = useT();
   const [tab, setTab] = useState<Tab>("map");
   const [focus, setFocus] = useState<string | null>(null);
-  const live = storageAt(facilityId, t);
+  const live = storageAt(facilityId, simNow);
   if (!live) return null;
   const p = live.profile;
+  const meta = txStorageMeta(p, locale);
   const tabs: Array<[Tab, string]> = [
-    ["map", p.layout === "tanks" ? `${p.zoneLabel}` : "Capacity map"],
-    ["cargo", "Cargo"],
-    ["zones", p.layout === "tanks" ? "Levels" : p.zoneLabel],
+    ["map", p.layout === "tanks" ? meta.zoneLabel : t("storage.tabMap")],
+    ["cargo", t("storage.tabCargo")],
+    ["zones", p.layout === "tanks" ? t("storage.tabLevels") : meta.zoneLabel],
   ];
   const isOverWarn = live.fill >= 0.85;
   return (
-    <section className="mt-4" aria-label="Storage">
+    <section className="mt-4" aria-label={t("storage.aria")}>
       <div className="mb-2 flex items-center justify-between">
-        <p className="eyebrow">Storage · live</p>
-        <span className="text-[10.5px] text-slate">{p.source}</span>
+        <p className="eyebrow">{t("storage.title")}</p>
+        <span className="text-[10.5px] text-slate">{meta.source}</span>
       </div>
       <Headline live={live} />
-      {isOverWarn ? (
-        <p className="mt-2 rounded-[10px] bg-brick-soft px-2.5 py-1.5 text-[11.5px] font-semibold text-brick">Above 85% · new inbound may be diverted</p>
-      ) : null}
+      {isOverWarn ? <p className="mt-2 rounded-[10px] bg-brick-soft px-2.5 py-1.5 text-[11.5px] font-semibold text-brick">{t("storage.overWarn")}</p> : null}
 
-      <div role="tablist" aria-label="Storage detail" className="mt-3 flex gap-1 rounded-[10px] bg-sand/70 p-1">
+      <div role="tablist" aria-label={t("storage.detailAria")} className="mt-3 flex gap-1 rounded-[10px] bg-sand/70 p-1">
         {tabs.map(([k, label]) => (
           <button
             key={k}
@@ -347,45 +372,52 @@ export const StoragePanel = memo(function StoragePanel({ facilityId, t }: { faci
       <div key={tab} className="mt-3 pw-rise">
         {tab === "map" ? (
           <>
-            {p.layout === "tanks" ? <TankMap live={live} focus={focus} onFocus={setFocus} /> : <RackMap live={live} focus={focus} onFocus={setFocus} />}
+            {p.layout === "tanks" ? (
+              <TankMap facilityId={facilityId} live={live} focus={focus} onFocus={setFocus} />
+            ) : (
+              <RackMap facilityId={facilityId} live={live} focus={focus} onFocus={setFocus} />
+            )}
             <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
-              {p.cargo.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  data-haptic="off"
-                  onMouseEnter={() => setFocus(c.id)}
-                  onMouseLeave={() => setFocus(null)}
-                  onClick={() => setFocus(focus === c.id ? null : c.id)}
-                  className={cn("flex items-center gap-1 text-[10.5px] transition-opacity", focus !== null && focus !== c.id ? "text-slate/60" : "text-slate")}
-                >
-                  <span className="h-2 w-2 rounded-[2px]" style={{ background: c.color }} />
-                  {c.label}
-                </button>
-              ))}
+              {p.cargo.map((c) => {
+                const lc = txStorageCargo(facilityId, c, locale);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    data-haptic="off"
+                    onMouseEnter={() => setFocus(c.id)}
+                    onMouseLeave={() => setFocus(null)}
+                    onClick={() => setFocus(focus === c.id ? null : c.id)}
+                    className={cn("flex items-center gap-1 text-[10.5px] transition-opacity", focus !== null && focus !== c.id ? "text-slate/60" : "text-slate")}
+                  >
+                    <span className="h-2 w-2 rounded-[2px]" style={{ background: c.color }} />
+                    {lc.label}
+                  </button>
+                );
+              })}
             </div>
           </>
         ) : tab === "cargo" ? (
-          <CargoMix live={live} focus={focus} onFocus={setFocus} />
+          <CargoMix facilityId={facilityId} live={live} focus={focus} onFocus={setFocus} />
         ) : (
           <ul>
             {live.zones.map((z) => (
-              <ZoneRow key={z.zone.id} z={z} unit={p.unit} />
+              <ZoneRow key={z.zone.id} facilityId={facilityId} z={z} unit={meta.unit} />
             ))}
           </ul>
         )}
       </div>
 
       <div className="mt-4 flex items-center justify-between">
-        <p className="eyebrow">Movements</p>
+        <p className="eyebrow">{t("storage.movements")}</p>
         <StatusChip tone="slate" dot={false}>
-          Avg dwell {p.dwell}
+          {t("storage.avgDwell", { dwell: meta.dwell })}
         </StatusChip>
       </div>
       <ul className="mt-1.5 flex flex-col gap-0.5">
-        {live.next ? <MoveRow e={live.next} live={live} t={t} isNext /> : null}
+        {live.next ? <MoveRow facilityId={facilityId} e={live.next} live={live} simNow={simNow} isNext /> : null}
         {live.recent.slice(0, 5).map((e) => (
-          <MoveRow key={e.id} e={e} live={live} t={t} />
+          <MoveRow key={e.id} facilityId={facilityId} e={e} live={live} simNow={simNow} />
         ))}
       </ul>
     </section>
@@ -393,8 +425,8 @@ export const StoragePanel = memo(function StoragePanel({ facilityId, t }: { faci
 });
 
 /** Live fill line for compact places (facility list, 3D chip). */
-export function storageFillLabel(facilityId: string, t: number): { fill: number; label: string } | null {
+export function storageFillLabel(facilityId: string, t: number, locale: Locale = i18n.get()): { fill: number; label: string } | null {
   const live = storageAt(facilityId, t);
   if (!live) return null;
-  return { fill: live.fill, label: `${pct(live.fill)} full · ${nf.format(live.free)} ${unitShort(live.profile.unit)} free` };
+  return { fill: live.fill, label: txStorageCompactLabel(live.fill, live.free, live.profile.unit, locale) };
 }

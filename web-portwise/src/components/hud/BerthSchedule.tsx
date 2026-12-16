@@ -7,6 +7,8 @@ import type { BerthBooking } from "@/data/types";
 import { cn } from "@/lib/utils";
 import { fmtClock, sim, simNowHours, simNowSec, useSimTick } from "@/sim/simStore";
 import { usePort } from "@/state/PortProvider";
+import { useLocale, useT } from "@/state/i18n";
+import { txBerthBookingLabel } from "@/state/domainI18n";
 import { Panel } from "./primitives";
 
 const HOURS = Array.from({ length: 13 }, (_, i) => i * 2);
@@ -22,6 +24,9 @@ const BAR: Record<BerthBooking["kind"], string> = {
 
 function Bar({ b, now, highlight }: { b: BerthBooking; now: number; highlight: boolean }) {
   const { open, setHovered } = usePort();
+  const locale = useLocale();
+  const t = useT();
+  const label = txBerthBookingLabel(b.label, locale);
   const isLoading = b.vesselId ? vesselById(b.vesselId)?.status === "loading" : false;
   const call = b.vesselId ? sim.calls[b.vesselId] : undefined;
   const sailed = call?.phase === "sailed" || call?.phase === "outbound";
@@ -31,7 +36,15 @@ function Bar({ b, now, highlight }: { b: BerthBooking; now: number; highlight: b
   const arrived = b.vesselId === "orient-lotus" && sim.arrivalBerthed;
   const onClick = () => {
     if (b.vesselId) open({ kind: "vessel", id: b.vesselId });
-    else toast(b.kind === "maintenance" ? `Berth ${b.berth}: ${b.label}` : b.kind === "done" ? `${b.label} has sailed from Berth ${b.berth}` : `${b.label} · Berth ${b.berth} · other carrier`);
+    else {
+      toast(
+        b.kind === "maintenance"
+          ? t("berth.toastMaint", { berth: b.berth, label })
+          : b.kind === "done"
+            ? t("berth.toastDone", { berth: b.berth, label })
+            : t("berth.toastOther", { berth: b.berth, label }),
+      );
+    }
   };
   return (
     <>
@@ -43,7 +56,7 @@ function Bar({ b, now, highlight }: { b: BerthBooking; now: number; highlight: b
         onClick={onClick}
         onMouseEnter={() => b.vesselId && setHovered({ kind: "vessel", id: b.vesselId })}
         onMouseLeave={() => setHovered(null)}
-        title={`${b.label} · ${fmtClock(b.start * 3600)}–${fmtClock(b.end * 3600)}`}
+        title={`${label} · ${fmtClock(b.start * 3600)}–${fmtClock(b.end * 3600)}`}
         className={cn(
           "absolute inset-y-[3px] flex items-center overflow-hidden rounded-[5px] px-2 text-left text-[11px] font-bold uppercase tracking-wide transition-[filter,box-shadow] hover:brightness-105",
           tone,
@@ -54,16 +67,17 @@ function Bar({ b, now, highlight }: { b: BerthBooking; now: number; highlight: b
       >
         {progress > 0 ? <span className="absolute inset-y-0 left-0 bg-black/15" style={{ width: `${progress * 100}%` }} aria-hidden="true" /> : null}
         <span className="relative truncate">
-          {b.label}
-          {sailed ? " · sailed" : leaving ? " · unberthing" : ""}
+          {label}
+          {sailed ? t("berth.sailedSuffix") : leaving ? t("berth.unberthingSuffix") : ""}
         </span>
       </button>
     </>
   );
 }
 
-export function BerthSchedule({ focusBerth, title = "Today's berth plan" }: { focusBerth?: number; title?: string }) {
+export function BerthSchedule({ focusBerth, title }: { focusBerth?: number; title?: string }) {
   useSimTick();
+  const t = useT();
   const now = simNowHours();
   const { selection } = usePort();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -77,17 +91,17 @@ export function BerthSchedule({ focusBerth, title = "Today's berth plan" }: { fo
   }, []);
 
   return (
-    <Panel className="pointer-events-auto px-3.5 pb-3 pt-3 sm:px-4 lg:px-5" aria-label="Berth plan">
+    <Panel className="pointer-events-auto px-3.5 pb-3 pt-3 sm:px-4 lg:px-5" aria-label={t("berth.aria")}>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h2 className="text-[16px] font-bold text-ink">{title}</h2>
-        <p className="text-[12.5px] text-slate">Sunday, October 4, 2026</p>
+        <h2 className="text-[16px] font-bold text-ink">{title ?? t("berth.today")}</h2>
+        <p className="text-[12.5px] text-slate">{t("berth.date")}</p>
         <div className="ml-auto flex items-center gap-4 text-[11.5px] text-slate">
-          <span className="hidden items-center gap-1.5 md:flex"><i className="h-2 w-3 rounded-sm bg-signal" />Discharging</span>
-          <span className="hidden items-center gap-1.5 md:flex"><i className="h-2 w-3 rounded-sm bg-moss" />Loading</span>
-          <span className="hidden items-center gap-1.5 md:flex"><i className="h-2 w-3 rounded-sm bg-harbor" />Arriving</span>
-          <span className="hidden items-center gap-1.5 md:flex"><i className="h-2 w-3 rounded-sm border border-harbor/30 bg-harbor-soft" />Planned</span>
+          <span className="hidden items-center gap-1.5 md:flex"><i className="h-2 w-3 rounded-sm bg-signal" />{t("berth.discharging")}</span>
+          <span className="hidden items-center gap-1.5 md:flex"><i className="h-2 w-3 rounded-sm bg-moss" />{t("berth.loading")}</span>
+          <span className="hidden items-center gap-1.5 md:flex"><i className="h-2 w-3 rounded-sm bg-harbor" />{t("berth.arriving")}</span>
+          <span className="hidden items-center gap-1.5 md:flex"><i className="h-2 w-3 rounded-sm border border-harbor/30 bg-harbor-soft" />{t("berth.planned")}</span>
           <Link to="/vessels" className="flex items-center gap-1 text-[12.5px] font-semibold text-harbor hover:underline">
-            All vessels <ArrowRight className="h-3.5 w-3.5" />
+            {t("vessel.allVessels")} <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
       </div>
@@ -103,7 +117,9 @@ export function BerthSchedule({ focusBerth, title = "Today's berth plan" }: { fo
           <div className="relative">
             {Array.from({ length: BERTH_COUNT }, (_, i) => i + 1).map((berth) => (
               <div key={berth} className={cn("flex h-[22px] items-stretch border-t border-hairline/70", focusBerth === berth && "bg-signal-soft/50")}>
-                <div className={cn("sticky left-0 z-20 flex w-14 shrink-0 items-center bg-paper text-[12px] font-semibold", focusBerth === berth ? "text-[#B8441A]" : "text-ink")}>Berth {berth}</div>
+                <div className={cn("sticky left-0 z-20 flex w-14 shrink-0 items-center bg-paper text-[12px] font-semibold", focusBerth === berth ? "text-[#B8441A]" : "text-ink")}>
+                  {t("berth.berthN", { n: berth })}
+                </div>
                 <div className="relative flex-1">
                   {HOURS.map((h) => (
                     <span key={h} className="absolute inset-y-0 w-px bg-hairline/60" style={{ left: pct(h) }} aria-hidden="true" />

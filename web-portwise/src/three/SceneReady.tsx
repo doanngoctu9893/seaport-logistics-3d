@@ -1,14 +1,13 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { boot } from "@/state/boot";
-
-/** Frames rendered after shader compile before the cover lifts, so the first visible frame is warm. */
-const WARM_FRAMES = 12;
+import { graphics } from "@/state/graphics";
 
 /**
  * Mounted inside the scene's Suspense boundary, so it only runs once every model and
- * label font has resolved. It then precompiles all shaders and lets a few frames render
- * (shadow maps, text SDFs, instanced buffers) before reporting the scene ready.
+ * label font has resolved. It then precompiles all shaders (skipped on software WebGL
+ * to avoid multi-second CPU stalls) and lets a tier-scaled number of frames render
+ * before reporting the scene ready.
  */
 export function SceneReady() {
   const gl = useThree((s) => s.gl);
@@ -19,11 +18,19 @@ export function SceneReady() {
   useEffect(() => {
     boot.mark("scene");
     let isCancelled = false;
+    const warmFrames = graphics.profile().warmFrames;
     const finish = () => {
       if (isCancelled) return;
       boot.mark("shaders");
-      framesLeft.current = WARM_FRAMES;
+      framesLeft.current = warmFrames;
     };
+    if (graphics.isSoftwareGl()) {
+      const raf = requestAnimationFrame(finish);
+      return () => {
+        isCancelled = true;
+        cancelAnimationFrame(raf);
+      };
+    }
     // Let React/troika flush the freshly mounted meshes before compiling.
     const raf = requestAnimationFrame(() => {
       gl.compileAsync(scene, camera)

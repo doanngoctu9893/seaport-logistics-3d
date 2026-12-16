@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import { selKey, usePort } from "@/state/PortProvider";
 import { useHudHidden } from "@/state/hudVisibility";
 import { sheet } from "@/state/sheet";
+import { useT } from "@/state/i18n";
 import { useIsCompact, useIsPhone, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { CameraRail } from "./CameraRail";
@@ -33,6 +34,7 @@ let hintShown = false;
 
 /** One-time touch gesture hint over the map. */
 function GestureHint() {
+  const t = useT();
   const [isVisible, setIsVisible] = useState<boolean>(() => !hintShown && window.matchMedia("(pointer: coarse)").matches);
   useEffect(() => {
     if (!isVisible) return;
@@ -48,7 +50,7 @@ function GestureHint() {
       )}
       aria-hidden="true"
     >
-      Drag to pan · Pinch to zoom · Two fingers to rotate
+      {t("cam.gestureHint")}
     </div>
   );
 }
@@ -116,9 +118,15 @@ export function HudLayout({ left, right, bottom, bottomLeft, wideLeft, sheetOrde
           {bottomLeft ? <div>{bottomLeft}</div> : null}
         </div>
         <div className="min-h-0 flex-1" />
-        <div className="flex min-h-0 w-[380px] shrink-0 flex-col items-end justify-between gap-3">
-          <div className={cn("scroll-thin flex max-h-full min-h-0 w-full flex-col gap-3 overflow-y-auto", fade, hidden && "translate-x-6")}>{inspector ?? right}</div>
-          <CameraRail />
+        <div className="flex min-h-0 shrink-0 flex-row items-start gap-3">
+          {inspector || right ? (
+            <div className={cn("scroll-thin flex max-h-full min-h-0 w-[320px] flex-col gap-3 overflow-y-auto xl:w-[364px]", fade, hidden && "translate-x-6")}>
+              {inspector ?? right}
+            </div>
+          ) : null}
+          <div className="shrink-0 self-end">
+            <CameraRail />
+          </div>
         </div>
       </div>
       {bottom && !hidden ? <div className="shrink-0">{bottom}</div> : null}

@@ -11,35 +11,39 @@ import type { Shipment as ShipmentT } from "@/data/types";
 import { cn } from "@/lib/utils";
 import { sim, simElapsedMin, useSimTick } from "@/sim/simStore";
 import { usePort } from "@/state/PortProvider";
+import { useLocale, useT } from "@/state/i18n";
+import { txCargo, txShipmentStep, txTruckStatus } from "@/state/domainI18n";
 
 function GateTable() {
   useSimTick();
   const { open, selection } = usePort();
+  const locale = useLocale();
+  const t = useT();
   return (
-    <Panel className="w-full p-4" aria-label="Gate traffic">
+    <Panel className="w-full p-4" aria-label={t("shipment.gateAria")}>
       <div className="flex items-center justify-between">
-        <h2 className="text-[16px] font-bold text-ink">Gate traffic</h2>
+        <h2 className="text-[16px] font-bold text-ink">{t("shipment.gateActivity")}</h2>
         <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-moss">
           <span className="h-1.5 w-1.5 rounded-full bg-moss pw-blink" />
-          Live
+          {t("common.live")}
         </span>
       </div>
       <table className="mt-2 w-full text-left text-[12.5px]">
         <thead>
           <tr className="text-[10.5px] uppercase tracking-wider text-slate">
-            <th className="py-1.5 font-semibold">Plate</th>
-            <th className="py-1.5 font-semibold">Haulier</th>
-            <th className="py-1.5 font-semibold">Gate</th>
-            <th className="whitespace-nowrap py-1.5 font-semibold">Status</th>
-            <th className="py-1.5 text-right font-semibold">Time</th>
+            <th className="py-1.5 font-semibold">{t("shipment.colPlate")}</th>
+            <th className="py-1.5 font-semibold">{t("shipment.colHaulier")}</th>
+            <th className="py-1.5 font-semibold">{t("shipment.colGate")}</th>
+            <th className="whitespace-nowrap py-1.5 font-semibold">{t("shipment.colStatus")}</th>
+            <th className="py-1.5 text-right font-semibold">{t("shipment.colTime")}</th>
           </tr>
         </thead>
         <tbody>
           {GATE_TRUCK_IDS.map((id) => {
-            const t = truckById(id);
-            if (!t) return null;
+            const tr = truckById(id);
+            if (!tr) return null;
             const status = sim.truckStatus[id] ?? "—";
-            const minutes = Math.max(0, Math.round((t.baseWait ?? 1) + simElapsedMin()));
+            const minutes = Math.max(0, Math.round((tr.baseWait ?? 1) + simElapsedMin()));
             const active = selection?.kind === "truck" && selection.id === id;
             return (
               <tr
@@ -49,12 +53,12 @@ function GateTable() {
                 onKeyDown={(e) => e.key === "Enter" && open({ kind: "truck", id })}
                 className={cn("cursor-pointer border-t border-hairline/70 transition-colors hover:bg-sand/60", active && "bg-signal-soft/60")}
               >
-                <td className="whitespace-nowrap py-2 pr-2 font-mono font-bold text-ink">{t.plate}</td>
-                <td className="max-w-[84px] truncate py-2 pr-2 text-ink">{t.carrier}</td>
-                <td className="py-2 text-slate">{t.gate?.replace("Gate ", "")}</td>
+                <td className="whitespace-nowrap py-2 pr-2 font-mono font-bold text-ink">{tr.plate}</td>
+                <td className="max-w-[84px] truncate py-2 pr-2 text-ink">{tr.carrier}</td>
+                <td className="py-2 text-slate">{tr.gate?.replace("Gate ", "")}</td>
                 <td className="py-2">
                   <StatusChip tone={truckStatusTone(status)} dot={false}>
-                    {status}
+                    {txTruckStatus(status, locale)}
                   </StatusChip>
                 </td>
                 <td className="py-2 text-right font-mono text-slate tnum">{minutes}′</td>
@@ -69,21 +73,26 @@ function GateTable() {
 
 function Journey({ s }: { s: ShipmentT }) {
   const navigate = useNavigate();
+  const locale = useLocale();
+  const t = useT();
   const vessel = vesselById(s.vesselId);
   const container = containerById(s.containerIds[0]);
   const done = s.current >= s.steps.length;
   return (
-    <Panel className="flex flex-col gap-4 px-4 py-4 lg:flex-row lg:items-stretch lg:px-6" aria-label="Shipment journey">
+    <Panel className="flex flex-col gap-4 px-4 py-4 lg:flex-row lg:items-stretch lg:px-6" aria-label={t("shipment.journey")}>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h1 className="text-[17px] font-bold text-ink">Shipment journey</h1>
-          <p className="text-[12.5px] text-slate">{s.direction === "import" ? "Import" : "Export"} · live progress through the terminal</p>
+          <h1 className="text-[17px] font-bold text-ink">{t("shipment.journey")}</h1>
+          <p className="text-[12.5px] text-slate">
+            {t("shipment.liveProgress", { dir: s.direction === "import" ? t("yard.catImport") : t("yard.catExport") })}
+          </p>
         </div>
         <div className="scroll-thin sm:overflow-x-auto">
           {/* Phones: vertical stepper. Wider: horizontal 6-step track. */}
           <ol className="relative mt-4 grid grid-cols-1 gap-3 sm:mt-5 sm:min-w-[620px] sm:grid-cols-6 sm:gap-0">
             {s.steps.map((step, i) => {
               const state = i < s.current ? "done" : i === s.current ? "current" : "todo";
+              const ls = txShipmentStep(step.label, step.time, locale);
               return (
                 <li key={step.label} className="relative flex items-center gap-3 sm:flex-col sm:gap-0 sm:text-center">
                   {i < s.steps.length - 1 ? (
@@ -104,8 +113,8 @@ function Journey({ s }: { s: ShipmentT }) {
                     {state === "done" ? <Check className="h-4 w-4" strokeWidth={3} /> : state === "current" ? <span className="h-3 w-3 rounded-full bg-signal" /> : i + 1}
                   </span>
                   <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2 sm:flex-col sm:items-center sm:gap-0">
-                    <span className={cn("text-[13.5px] font-semibold sm:mt-2", state === "todo" ? "text-slate" : "text-ink")}>{step.label}</span>
-                    <span className={cn("font-mono text-[12px] tnum", state === "current" ? "text-signal" : "text-slate")}>{step.time}</span>
+                    <span className={cn("text-[13.5px] font-semibold sm:mt-2", state === "todo" ? "text-slate" : "text-ink")}>{ls.label}</span>
+                    <span className={cn("font-mono text-[12px] tnum", state === "current" ? "text-signal" : "text-slate")}>{ls.time}</span>
                   </span>
                 </li>
               );
@@ -116,7 +125,7 @@ function Journey({ s }: { s: ShipmentT }) {
       <div className="shrink-0 border-t border-hairline pt-4 lg:w-[320px] lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
         <div className="flex items-center justify-between gap-2">
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex items-center gap-1.5 rounded-md font-mono text-[20px] font-bold text-ink hover:text-signal">
+            <DropdownMenuTrigger aria-label={t("shipment.switchAria")} className="flex items-center gap-1.5 rounded-md font-mono text-[20px] font-bold text-ink hover:text-signal">
               #{s.id}
               <ChevronDown className="h-4 w-4 text-slate" />
             </DropdownMenuTrigger>
@@ -130,12 +139,12 @@ function Journey({ s }: { s: ShipmentT }) {
             </DropdownMenuContent>
           </DropdownMenu>
           <StatusChip tone={done ? "moss" : "signal"} pulse={!done}>
-            {done ? "Completed" : "In progress"}
+            {done ? t("shipment.completed") : t("shipment.inProgress")}
           </StatusChip>
         </div>
         <p className="mt-2 flex items-start gap-2 text-[13px] text-ink">
           <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-harbor" />
-          {s.direction === "import" ? "Deliver to" : "Bound for"}: {s.destination}
+          {s.direction === "import" ? t("shipment.deliverTo") : t("shipment.boundFor")}: {s.destination}
         </p>
         <p className="mt-1 pl-6 text-[12px] text-slate">{s.consignee}</p>
         <div className="mt-3 flex items-center gap-3 border-t border-hairline pt-3">
@@ -145,7 +154,7 @@ function Journey({ s }: { s: ShipmentT }) {
           <div className="min-w-0 flex-1 text-[12.5px]">
             <p className="font-semibold text-ink">{s.sizeLabel}</p>
             <p className="truncate text-slate">
-              {s.cargo} · {vessel?.short}
+              {txCargo(s.cargo, locale)} · {vessel?.short}
             </p>
           </div>
           {container ? (

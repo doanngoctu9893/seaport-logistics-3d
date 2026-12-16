@@ -3,10 +3,13 @@ import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { FastForward, Pause, Play, Radio, Rewind, StepBack, StepForward } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
-import { MIN_T, SIM_START_SEC, TIMELINE_EVENTS, clockSnapshot, fmtClock, fmtDuration, timeControl, useClock } from "@/sim/simStore";
+import { MIN_T, SIM_START_SEC, TIMELINE_EVENTS, clockSnapshot, fmtClock, timeControl, useClock } from "@/sim/simStore";
 import type { ClockSnapshot } from "@/sim/simStore";
 import { usePort } from "@/state/PortProvider";
 import { useHudHidden } from "@/state/hudVisibility";
+import { formatDurationLoc, translate, useLocale, useT } from "@/state/i18n";
+import type { Locale } from "@/state/i18n";
+import { txTimelineEventLabel } from "@/state/domainI18n";
 
 const REWIND_RATES = [-2, -8, -32];
 const FORWARD_RATES = [2, 8, 32];
@@ -20,12 +23,12 @@ const nextRate = (list: number[], current: number): number => {
 };
 
 /** Human label for the current playback mode. */
-function modeLabel(s: ClockSnapshot): string {
-  if (s.live) return "Live";
-  if (s.rate === 0) return "Paused";
-  if (s.rate < 0) return `Rewinding ×${-s.rate}`;
-  if (s.rate > 1) return `Fast-forward ×${s.rate}`;
-  return "Replay";
+function modeLabel(s: ClockSnapshot, locale: Locale): string {
+  if (s.live) return translate(locale, "time.live");
+  if (s.rate === 0) return translate(locale, "time.paused");
+  if (s.rate < 0) return translate(locale, "time.rewinding", { rate: -s.rate });
+  if (s.rate > 1) return translate(locale, "time.fastForwarding", { rate: s.rate });
+  return translate(locale, "time.replay");
 }
 
 function TBtn({ label, onClick, disabled, active, className, children }: { label: string; onClick: () => void; disabled?: boolean; active?: boolean; className?: string; children: ReactNode }) {
@@ -51,6 +54,8 @@ function TBtn({ label, onClick, disabled, active, className, children }: { label
 function Scrubber({ compact = false }: { compact?: boolean }) {
   const snap = useClock();
   const { open } = usePort();
+  const locale = useLocale();
+  const t = useT();
   const track = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
@@ -124,7 +129,7 @@ function Scrubber({ compact = false }: { compact?: boolean }) {
         ref={track}
         role="slider"
         tabIndex={0}
-        aria-label="Timeline"
+        aria-label={t("time.timelineAria")}
         aria-valuemin={0}
         aria-valuemax={Math.round(span)}
         aria-valuenow={Math.round(snap.t - MIN_T)}
@@ -152,26 +157,29 @@ function Scrubber({ compact = false }: { compact?: boolean }) {
         {ticks.map((t) => (
           <span key={t} className="pointer-events-none absolute top-1/2 h-3 w-px -translate-y-1/2 bg-paper" style={{ left: pctOf(t) }} aria-hidden="true" />
         ))}
-        {events.map((ev) => (
-          <button
-            key={ev.id}
-            type="button"
-            data-marker
-            onClick={() => {
-              timeControl.seek(ev.t - 4);
-              open(ev.target);
-            }}
-            className={cn("group/m absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2", compact ? "p-2" : "p-1")}
-            style={{ left: pctOf(ev.t) }}
-            aria-label={`${fmtClock(SIM_START_SEC + ev.t)} · ${ev.label}`}
-          >
-            <span className={cn("block h-3 w-3 rotate-45 rounded-[3px] border-2 border-paper shadow-sm transition-transform group-hover/m:scale-125", TONE_BG[ev.tone])} />
-            <span className="pointer-events-none absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-[8px] bg-ink px-2.5 py-1.5 text-left text-[11.5px] font-semibold text-paper shadow-panel group-hover/m:block">
-              <span className="mr-1.5 font-mono text-paper/70">{fmtClock(SIM_START_SEC + ev.t)}</span>
-              {ev.label}
-            </span>
-          </button>
-        ))}
+        {events.map((ev) => {
+          const evLabel = txTimelineEventLabel(ev.id, ev.label, locale);
+          return (
+            <button
+              key={ev.id}
+              type="button"
+              data-marker
+              onClick={() => {
+                timeControl.seek(ev.t - 4);
+                open(ev.target);
+              }}
+              className={cn("group/m absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2", compact ? "p-2" : "p-1")}
+              style={{ left: pctOf(ev.t) }}
+              aria-label={`${fmtClock(SIM_START_SEC + ev.t)} · ${evLabel}`}
+            >
+              <span className={cn("block h-3 w-3 rotate-45 rounded-[3px] border-2 border-paper shadow-sm transition-transform group-hover/m:scale-125", TONE_BG[ev.tone])} />
+              <span className="pointer-events-none absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-[8px] bg-ink px-2.5 py-1.5 text-left text-[11.5px] font-semibold text-paper shadow-panel group-hover/m:block">
+                <span className="mr-1.5 font-mono text-paper/70">{fmtClock(SIM_START_SEC + ev.t)}</span>
+                {evLabel}
+              </span>
+            </button>
+          );
+        })}
         <div ref={head} className="pointer-events-none absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2" aria-hidden="true">
           <span className={cn("block h-[18px] w-[18px] rounded-full border-[3px] border-paper shadow-panel transition-transform group-active:scale-110", snap.live ? "bg-moss" : "bg-signal")} />
         </div>
@@ -182,12 +190,14 @@ function Scrubber({ compact = false }: { compact?: boolean }) {
         ) : null}
       </div>
       <div className={cn("pointer-events-none relative h-3.5", compact ? "hidden" : "hidden sm:block")} aria-hidden="true">
-        {ticks.map((t) => (
-          <span key={t} className="absolute top-0 -translate-x-1/2 font-mono text-[10px] text-slate tnum" style={{ left: pctOf(t) }}>
-            {fmtClock(SIM_START_SEC + t)}
-          </span>
-        ))}
-        <span className="absolute right-0 top-0 font-mono text-[10px] font-bold text-moss">NOW</span>
+        {ticks
+          .filter((tickT) => (tickT - MIN_T) / span <= 0.9)
+          .map((tickT) => (
+            <span key={tickT} className="absolute top-0 -translate-x-1/2 font-mono text-[10px] text-slate tnum" style={{ left: pctOf(tickT) }}>
+              {fmtClock(SIM_START_SEC + tickT)}
+            </span>
+          ))}
+        <span className="absolute right-0 top-0 font-mono text-[10px] font-bold text-moss">{t("time.now")}</span>
       </div>
     </div>
   );
@@ -220,13 +230,15 @@ export function TimeKeys() {
 }
 
 function PlayButton({ playing }: { playing: boolean }) {
+  const t = useT();
+  const label = playing ? t("time.pause") : t("time.play");
   return (
     <button
       type="button"
       onClick={() => timeControl.toggle()}
       data-haptic="medium"
-      aria-label={playing ? "Pause (Space)" : "Play (Space)"}
-      title={playing ? "Pause (Space)" : "Play (Space)"}
+      aria-label={label}
+      title={label}
       className="mx-1 grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-paper shadow-panel transition-[transform,background-color] hover:bg-ink/90 active:scale-90"
     >
       {playing ? <Pause className="h-[18px] w-[18px] fill-current" /> : <Play className="ml-0.5 h-[18px] w-[18px] fill-current" />}
@@ -235,21 +247,25 @@ function PlayButton({ playing }: { playing: boolean }) {
 }
 
 function ClockReadout({ snap, className }: { snap: ClockSnapshot; className?: string }) {
+  const locale = useLocale();
   return (
     <div className={cn("shrink-0 leading-tight", className)} aria-live="off">
       <p className="font-mono text-[15px] font-bold text-ink tnum lg:text-[16px]">{fmtClock(SIM_START_SEC + snap.t, true)}</p>
-      <p className={cn("truncate text-[11px] font-semibold", snap.live ? "text-moss" : snap.rate === 0 ? "text-slate" : "text-[#B8441A]")}>{modeLabel(snap)}</p>
+      <p className={cn("truncate text-[11px] font-semibold", snap.live ? "text-moss" : snap.rate === 0 ? "text-slate" : "text-[#B8441A]")}>{modeLabel(snap, locale)}</p>
     </div>
   );
 }
 
 function LiveState({ snap, short }: { snap: ClockSnapshot; short?: boolean }) {
+  const locale = useLocale();
+  const t = useT();
   const behind = Math.max(0, snap.liveT - snap.t);
+  const behindStr = formatDurationLoc(behind, locale);
   if (snap.live) {
     return (
-      <span className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-moss-soft px-3 text-[12.5px] font-bold text-moss">
+      <span className="flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-moss-soft px-3 text-[12.5px] font-bold text-moss">
         <span className="h-2 w-2 rounded-full bg-moss pw-blink" />
-        Live
+        {t("time.live")}
       </span>
     );
   }
@@ -258,13 +274,13 @@ function LiveState({ snap, short }: { snap: ClockSnapshot; short?: boolean }) {
       type="button"
       onClick={() => timeControl.goLive()}
       data-haptic="success"
-      title="Jump to live (L)"
-      aria-label={`Go live, ${fmtDuration(behind)} behind`}
-      className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-signal px-3.5 text-[12.5px] font-bold text-white shadow-panel transition-transform hover:brightness-105 active:scale-95 lg:h-9 lg:px-3"
+      title={t("time.jumpToLive")}
+      aria-label={t("time.goLiveBehindAria", { dur: behindStr })}
+      className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-signal px-3.5 text-[12.5px] font-bold text-white shadow-panel transition-transform hover:brightness-105 active:scale-95 lg:h-9 lg:px-3"
     >
       <Radio className="h-4 w-4" />
-      <span className={cn(short ? "inline" : "hidden sm:inline")}>Go live</span>
-      <span className={cn("font-mono text-[11px] font-semibold text-white/80", short ? "hidden min-[400px]:inline" : "hidden lg:inline")}>−{fmtDuration(behind)}</span>
+      <span className={cn(short ? "inline" : "hidden sm:inline")}>{t("time.goLive")}</span>
+      <span className={cn("font-mono text-[11px] font-semibold text-white/80", short ? "hidden min-[400px]:inline" : "hidden lg:inline")}>−{behindStr}</span>
     </button>
   );
 }
@@ -275,20 +291,30 @@ function LiveState({ snap, short }: { snap: ClockSnapshot; short?: boolean }) {
  */
 export function TimeControls({ stacked }: { stacked: boolean }) {
   const snap = useClock();
+  const t = useT();
   const playing = snap.live || snap.rate !== 0;
   const transport = (
-    <div className="flex shrink-0 items-center" role="toolbar" aria-label="Playback">
-      <TBtn label="Back 30 seconds" onClick={() => timeControl.step(-30)} className={stacked ? "max-[399px]:hidden" : ""}>
+    <div className="flex shrink-0 items-center" role="toolbar" aria-label={t("time.playbackAria")}>
+      <TBtn label={t("time.back30")} onClick={() => timeControl.step(-30)} className={stacked ? "max-[399px]:hidden" : ""}>
         <StepBack className="h-[17px] w-[17px]" />
       </TBtn>
-      <TBtn label={snap.rate < 0 ? `Rewind faster (×${-nextRate(REWIND_RATES, snap.rate)})` : "Rewind"} active={snap.rate < 0} onClick={() => timeControl.setRate(nextRate(REWIND_RATES, snap.rate))}>
+      <TBtn
+        label={snap.rate < 0 ? t("time.rewindFaster", { rate: -nextRate(REWIND_RATES, snap.rate) }) : t("time.rewind")}
+        active={snap.rate < 0}
+        onClick={() => timeControl.setRate(nextRate(REWIND_RATES, snap.rate))}
+      >
         <Rewind className="h-[17px] w-[17px]" />
       </TBtn>
       <PlayButton playing={playing} />
-      <TBtn label={snap.live ? "Already live" : `Fast-forward (×${nextRate(FORWARD_RATES, snap.rate)})`} disabled={snap.live} active={snap.rate > 1} onClick={() => timeControl.setRate(nextRate(FORWARD_RATES, snap.rate))}>
+      <TBtn
+        label={snap.live ? t("time.alreadyLive") : t("time.fastForward", { rate: nextRate(FORWARD_RATES, snap.rate) })}
+        disabled={snap.live}
+        active={snap.rate > 1}
+        onClick={() => timeControl.setRate(nextRate(FORWARD_RATES, snap.rate))}
+      >
         <FastForward className="h-[17px] w-[17px]" />
       </TBtn>
-      <TBtn label="Forward 30 seconds" disabled={snap.live} onClick={() => timeControl.step(30)} className={stacked ? "max-[399px]:hidden" : ""}>
+      <TBtn label={t("time.forward30")} disabled={snap.live} onClick={() => timeControl.step(30)} className={stacked ? "max-[399px]:hidden" : ""}>
         <StepForward className="h-[17px] w-[17px]" />
       </TBtn>
     </div>
@@ -296,7 +322,7 @@ export function TimeControls({ stacked }: { stacked: boolean }) {
 
   if (stacked) {
     return (
-      <div role="region" aria-label="Time controls" className="flex flex-col px-3 pb-1.5">
+      <div role="region" aria-label={t("time.aria")} className="flex flex-col px-3 pb-1.5">
         <Scrubber compact />
         <div className="flex items-center gap-2">
           {transport}
@@ -309,7 +335,7 @@ export function TimeControls({ stacked }: { stacked: boolean }) {
     );
   }
   return (
-    <div role="region" aria-label="Time controls" className="flex h-[60px] items-center gap-3 px-3">
+    <div role="region" aria-label={t("time.aria")} className="flex h-[60px] items-center gap-3 px-3">
       {transport}
       <ClockReadout snap={snap} className="w-[84px]" />
       <Scrubber compact />
@@ -321,6 +347,7 @@ export function TimeControls({ stacked }: { stacked: boolean }) {
 /** Desktop bottom playback bar: pause, rewind, fast-forward and scrub the whole 3D port through the last hour. */
 export function TimeBar() {
   const snap = useClock();
+  const t = useT();
   const playing = snap.live || snap.rate !== 0;
   const hudHidden = useHudHidden();
 
@@ -331,24 +358,33 @@ export function TimeBar() {
         hudHidden && "invisible translate-y-6 opacity-0",
       )}
     >
-      <div role="region" aria-label="Time controls" className="panel pw-rise pointer-events-auto flex h-[60px] items-center gap-4 px-3.5">
-        <div className="flex shrink-0 items-center gap-0.5" role="toolbar" aria-label="Playback">
-          <TBtn label="Back 30 seconds" onClick={() => timeControl.step(-30)} className="hidden sm:grid">
+      <div role="region" aria-label={t("time.aria")} className="panel pw-rise pointer-events-auto flex h-[60px] items-center gap-4 px-3.5">
+        <div className="flex shrink-0 items-center gap-0.5" role="toolbar" aria-label={t("time.playbackAria")}>
+          <TBtn label={t("time.back30")} onClick={() => timeControl.step(-30)} className="hidden sm:grid">
             <StepBack className="h-[17px] w-[17px]" />
           </TBtn>
-          <TBtn label={snap.rate < 0 ? `Rewind faster (×${-nextRate(REWIND_RATES, snap.rate)})` : "Rewind"} active={snap.rate < 0} onClick={() => timeControl.setRate(nextRate(REWIND_RATES, snap.rate))}>
+          <TBtn
+            label={snap.rate < 0 ? t("time.rewindFaster", { rate: -nextRate(REWIND_RATES, snap.rate) }) : t("time.rewind")}
+            active={snap.rate < 0}
+            onClick={() => timeControl.setRate(nextRate(REWIND_RATES, snap.rate))}
+          >
             <Rewind className="h-[17px] w-[17px]" />
           </TBtn>
           <PlayButton playing={playing} />
-          <TBtn label={snap.live ? "Already live" : `Fast-forward (×${nextRate(FORWARD_RATES, snap.rate)})`} disabled={snap.live} active={snap.rate > 1} onClick={() => timeControl.setRate(nextRate(FORWARD_RATES, snap.rate))}>
+          <TBtn
+            label={snap.live ? t("time.alreadyLive") : t("time.fastForward", { rate: nextRate(FORWARD_RATES, snap.rate) })}
+            disabled={snap.live}
+            active={snap.rate > 1}
+            onClick={() => timeControl.setRate(nextRate(FORWARD_RATES, snap.rate))}
+          >
             <FastForward className="h-[17px] w-[17px]" />
           </TBtn>
-          <TBtn label="Forward 30 seconds" disabled={snap.live} onClick={() => timeControl.step(30)} className="hidden sm:grid">
+          <TBtn label={t("time.forward30")} disabled={snap.live} onClick={() => timeControl.step(30)} className="hidden sm:grid">
             <StepForward className="h-[17px] w-[17px]" />
           </TBtn>
         </div>
 
-        <ClockReadout snap={snap} className="w-[92px]" />
+        <ClockReadout snap={snap} className="w-[96px]" />
 
         <Scrubber />
 

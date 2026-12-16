@@ -6,25 +6,58 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { cn } from "@/lib/utils";
 import { SIM_START_SEC, fmtClock, timeControl, useClock } from "@/sim/simStore";
 import { usePort } from "@/state/PortProvider";
+import { i18n, useLocale, useT } from "@/state/i18n";
+import type { TranslationKey } from "@/state/translations";
 import { ALERTS, BERTH_COUNT, CARRIER_NAME, PORT_NAME } from "@/data/port";
 import { AlertRow } from "./AlertsPanel";
 
-const TABS = [
-  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/vessels", label: "Vessels", icon: Ship, end: false },
-  { to: "/yard", label: "Yard", icon: Container, end: false },
-  { to: "/shipments", label: "Shipments", icon: Package, end: false },
-  { to: "/logistics", label: "Logistics", icon: Network, end: false },
+const TABS: Array<{ to: string; key: TranslationKey; icon: typeof LayoutDashboard; end: boolean }> = [
+  { to: "/", key: "nav.overview", icon: LayoutDashboard, end: true },
+  { to: "/vessels", key: "nav.vessels", icon: Ship, end: false },
+  { to: "/yard", key: "nav.yard", icon: Container, end: false },
+  { to: "/shipments", key: "nav.shipments", icon: Package, end: false },
+  { to: "/logistics", key: "nav.logistics", icon: Network, end: false },
 ];
+
+function LanguageSwitch() {
+  const locale = useLocale();
+  const t = useT();
+  return (
+    <div
+      role="group"
+      aria-label={t("nav.languageAria")}
+      className="flex shrink-0 items-center rounded-full border border-hairline bg-sand/70 p-0.5 font-mono text-[11px] font-bold"
+    >
+      {(["vi", "en"] as const).map((code) => {
+        const active = locale === code;
+        return (
+          <button
+            key={code}
+            type="button"
+            onClick={() => i18n.set(code)}
+            aria-pressed={active}
+            className={cn(
+              "h-7 rounded-full px-2 uppercase",
+              active ? "bg-ink text-paper shadow-sm" : "text-slate hover:text-ink",
+            )}
+          >
+            {code}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function LiveClock() {
   const snap = useClock();
+  const t = useT();
   const time = <span className="font-mono text-ink tnum">{fmtClock(SIM_START_SEC + snap.t, true)}</span>;
   if (snap.live) {
     return (
       <div className="hidden items-center gap-2 whitespace-nowrap rounded-full border border-hairline bg-paper px-3 py-1.5 text-[12.5px] font-semibold text-moss lg:flex" aria-live="off">
         <span className="h-2 w-2 rounded-full bg-moss pw-blink" />
-        Live
+        {t("clock.live")}
         {time}
       </div>
     );
@@ -33,11 +66,11 @@ function LiveClock() {
     <button
       type="button"
       onClick={() => timeControl.goLive()}
-      title="Jump to live"
+      title={t("clock.simTitle")}
       className="hidden items-center gap-2 whitespace-nowrap rounded-full border border-signal/40 bg-signal-soft px-3 py-1.5 text-[12.5px] font-semibold text-[#B8441A] hover:brightness-[0.98] lg:flex"
     >
       <span className="h-2 w-2 rounded-full bg-signal" />
-      {snap.rate === 0 ? "Paused" : "Replay"}
+      {snap.rate === 0 ? t("clock.paused") : t("clock.replay")}
       {time}
     </button>
   );
@@ -45,6 +78,7 @@ function LiveClock() {
 
 export function TopBar() {
   const { setSearchOpen, open } = usePort();
+  const t = useT();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -59,29 +93,29 @@ export function TopBar() {
 
   return (
     <header
-      className="pw-safe-x absolute inset-x-0 top-0 z-30 flex items-center gap-1.5 border-b border-hairline bg-paper/95 backdrop-blur-sm [--pad-x:0.625rem] sm:gap-2 md:gap-4 md:[--pad-x:1.25rem]"
+      className="pw-safe-x absolute inset-x-0 top-0 z-30 flex items-center gap-1.5 border-b border-hairline bg-paper/95 backdrop-blur-sm [--pad-x:0.625rem] sm:gap-2 md:gap-3.5 md:[--pad-x:1.25rem]"
       style={{ height: "var(--hud-top)", paddingTop: "var(--sat)" }}
     >
-      <NavLink to="/" className="flex shrink-0 items-center gap-2 rounded-md max-[359px]:hidden" aria-label="Portwise – Overview">
+      <NavLink to="/" className="flex shrink-0 items-center gap-2 rounded-md max-[359px]:hidden" aria-label={t("nav.brandAria")}>
         <img src="/icon.png" alt="" className="h-8 w-8 rounded-[9px]" />
         <span className="hidden text-[19px] font-extrabold tracking-tight text-ink sm:inline">Portwise</span>
       </NavLink>
 
-      <nav aria-label="Main navigation" className="flex min-w-0 items-center gap-0.5 md:ml-2">
-        {TABS.map((t) => (
+      <nav aria-label={t("nav.mainAria")} className="flex min-w-0 items-center gap-0.5 md:ml-1">
+        {TABS.map((tab) => (
           <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
+            key={tab.to}
+            to={tab.to}
+            end={tab.end}
             className={({ isActive }) =>
               cn(
-                "flex h-10 min-w-10 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-2 text-[13.5px] font-semibold transition-colors max-[359px]:min-w-9 max-[359px]:px-1.5 sm:px-2.5 xl:px-3",
+                "flex h-10 min-w-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-2 text-[13px] font-semibold transition-colors max-[359px]:min-w-9 max-[359px]:px-1.5 sm:px-2.5 xl:px-2.5",
                 isActive ? "bg-signal-soft text-[#B8441A]" : "text-ink/80 hover:bg-sand hover:text-ink",
               )
             }
           >
-            <t.icon className="h-[18px] w-[18px] shrink-0 xl:h-[17px] xl:w-[17px]" aria-hidden="true" />
-            <span className="sr-only xl:not-sr-only">{t.label}</span>
+            <tab.icon className="h-[18px] w-[18px] shrink-0 xl:h-[17px] xl:w-[17px]" aria-hidden="true" />
+            <span className="sr-only xl:not-sr-only">{t(tab.key)}</span>
           </NavLink>
         ))}
       </nav>
@@ -89,11 +123,11 @@ export function TopBar() {
       <button
         type="button"
         onClick={() => setSearchOpen(true)}
-        aria-label="Search vessels, containers, trucks and sites"
-        className="ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-[11px] border border-hairline bg-canvas/60 text-left text-[13px] text-slate transition-colors hover:bg-sand md:ml-2 md:flex md:w-[220px] md:items-center md:gap-2.5 md:px-3 lg:w-[260px] 2xl:w-[340px]"
+        aria-label={t("nav.searchAria")}
+        className="ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-[11px] border border-hairline bg-canvas/60 text-left text-[13px] text-slate transition-colors hover:bg-sand md:ml-2 md:flex md:w-[200px] md:items-center md:gap-2.5 md:px-3 lg:w-[235px] 2xl:w-[300px]"
       >
         <Search className="h-4 w-4 shrink-0" />
-        <span className="hidden truncate md:inline">Search vessels, containers, trucks, sites…</span>
+        <span className="hidden truncate md:inline">{t("nav.searchPlaceholder")}</span>
         <kbd className="ml-auto hidden rounded-md border border-hairline bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-slate md:inline">⌘K</kbd>
       </button>
 
@@ -105,26 +139,28 @@ export function TopBar() {
             <ChevronDown className="h-3.5 w-3.5 text-slate" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-slate">Authorized terminals</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-slate">{t("nav.authorizedTerminals")}</DropdownMenuLabel>
             <DropdownMenuItem className="flex items-center justify-between font-semibold">
-              {PORT_NAME} · {BERTH_COUNT} berths
-              <span className="text-[11px] font-medium text-moss">Viewing</span>
+              {PORT_NAME} · {t("nav.berthsCount", { count: BERTH_COUNT })}
+              <span className="text-[11px] font-medium text-moss">{t("nav.viewing")}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem disabled>Tuas Port · not connected</DropdownMenuItem>
-            <DropdownMenuItem disabled>Jurong Port · not connected</DropdownMenuItem>
+            <DropdownMenuItem disabled>{t("nav.notConnected", { port: "Tuas Port" })}</DropdownMenuItem>
+            <DropdownMenuItem disabled>{t("nav.notConnected", { port: "Jurong Port" })}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        <LanguageSwitch />
 
         <LiveClock />
 
         <Popover>
-          <PopoverTrigger className="relative grid h-10 w-10 place-items-center rounded-full text-ink hover:bg-sand" aria-label={`Alerts (${ALERTS.length})`}>
+          <PopoverTrigger className="relative grid h-10 w-10 place-items-center rounded-full text-ink hover:bg-sand" aria-label={t("alerts.openAria", { count: ALERTS.length })}>
             <Bell className="h-[19px] w-[19px]" />
             <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-paper bg-signal" />
           </PopoverTrigger>
           <PopoverContent align="end" collisionPadding={12} className="w-[min(360px,calc(100vw-24px))] rounded-[14px] border-hairline bg-paper p-2">
-            <p className="px-2 pb-1 pt-1 text-[14px] font-bold text-ink">All alerts</p>
+            <p className="px-2 pb-1 pt-1 text-[14px] font-bold text-ink">{t("alerts.allTitle")}</p>
             <ul className="scroll-thin max-h-[min(420px,60dvh)] overflow-y-auto overscroll-contain">
               {ALERTS.map((a) => (
                 <AlertRow key={a.id} alert={a} onOpen={() => open(a.target)} />

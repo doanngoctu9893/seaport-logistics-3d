@@ -7,10 +7,9 @@ import { solarPosition } from "@/sim/sun";
 import { weatherFx } from "@/sim/weatherFx";
 import { craneHoldReason, env, productivityFactor } from "@/state/environment";
 import { nightFx } from "@/state/nightMode";
+import { graphics } from "@/state/graphics";
 import { updateNight } from "./nightLights";
 
-const IS_LITE = typeof window !== "undefined" && (window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 1024);
-const SHADOW_MAP = IS_LITE ? 2048 : 4096;
 const noRay = (): null => null;
 
 type Stop = readonly [number, THREE.Color];
@@ -166,14 +165,27 @@ export const SkyRig = memo(function SkyRig() {
     const want = tmpV3.copy(sunDir).lerp(moonDir, nightK).normalize();
     dir.current.lerp(want, Math.min(1, dt * 3)).normalize();
 
+    const prof = graphics.profile();
     const dayK = smoothstep(-3, 10, elev);
     const sunI = 2.1 * dayK * (1 - 0.62 * cloud) * (1 - 0.45 * fog) * (1 - 0.3 * haze) * (1 - 0.25 * rain);
     const moonI = 0.5 * nightK * (1 - 0.7 * cloud);
     if (sun.current) {
-      sun.current.position.copy(dir.current).multiplyScalar(420);
-      sample(SUN_COL, elev, sun.current.color).lerp(HAZE_SUN, haze * 0.45);
-      sun.current.color.lerp(MOON_COL, moonI / (sunI + moonI + 1e-4));
-      sun.current.intensity = sunI + moonI;
+      const s = sun.current;
+      s.position.copy(dir.current).multiplyScalar(420);
+      sample(SUN_COL, elev, s.color).lerp(HAZE_SUN, haze * 0.45);
+      s.color.lerp(MOON_COL, moonI / (sunI + moonI + 1e-4));
+      s.intensity = sunI + moonI;
+
+      const wantShadow = prof.shadows && !(prof.skipNightShadows && nightK > 0.85 && sunI < 0.05);
+      if (s.castShadow !== wantShadow) s.castShadow = wantShadow;
+      if (wantShadow && s.shadow.mapSize.width !== prof.shadowMapSize) {
+        s.shadow.mapSize.set(prof.shadowMapSize, prof.shadowMapSize);
+        if (s.shadow.map) {
+          s.shadow.map.dispose();
+          s.shadow.map = null;
+        }
+        s.shadow.needsUpdate = true;
+      }
     }
     if (hemi.current) {
       sample(HEMI_SKY, elev, hemi.current.color).lerp(tmpA.copy(WX.storm[0]).lerp(WX.storm[1], nightK), Math.max(rain * 0.4, storm * 0.6));
@@ -216,14 +228,14 @@ export const SkyRig = memo(function SkyRig() {
         position={[130, 200, 100]}
         intensity={2.1}
         color="#FFF4E0"
-        castShadow
-        shadow-mapSize={[SHADOW_MAP, SHADOW_MAP]}
-        shadow-camera-left={-540}
-        shadow-camera-right={540}
-        shadow-camera-top={540}
-        shadow-camera-bottom={-540}
-        shadow-camera-near={20}
-        shadow-camera-far={1100}
+        castShadow={graphics.profile().shadows}
+        shadow-mapSize={[graphics.profile().shadowMapSize, graphics.profile().shadowMapSize]}
+        shadow-camera-left={-320}
+        shadow-camera-right={320}
+        shadow-camera-top={260}
+        shadow-camera-bottom={-260}
+        shadow-camera-near={40}
+        shadow-camera-far={950}
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
       />
@@ -238,7 +250,7 @@ const tmpV3 = new THREE.Vector3();
 /* Rain                                                                */
 /* ------------------------------------------------------------------ */
 
-const RAIN_COUNT = IS_LITE ? 5000 : 12000;
+const RAIN_COUNT = 6000;
 const RAIN_W = 440;
 const RAIN_H = 190;
 
@@ -335,6 +347,8 @@ export function Rain() {
     const r = weatherFx.rain;
     if (lines.current) lines.current.visible = r > 0.01;
     if (r <= 0.01) return;
+    const maxVerts = Math.min(RAIN_COUNT, graphics.profile().rainCount) * 2;
+    if (geometry.drawRange.count !== maxVerts) geometry.setDrawRange(0, maxVerts);
     const u = material.uniforms;
     u.uTime.value = simT() + 3600;
     u.uDensity.value = Math.min(1, r * (0.75 + weatherFx.storm * 0.25));

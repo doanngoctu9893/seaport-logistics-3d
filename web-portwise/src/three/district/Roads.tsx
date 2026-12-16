@@ -59,14 +59,14 @@ const Expressway = memo(function Expressway() {
       {[HWY_Z + 6.4, HWY_Z + 1.4, HWY_Z - 1.4, HWY_Z - 6.4].map((z) => (
         <mesh key={`e${z}`} geometry={unitBox} material={mat(z === HWY_Z + 1.4 || z === HWY_Z - 1.4 ? COLORS.amber : "#F8F5EE")} position={[0, HWY_DECK_Y + 0.02, z]} scale={[HWY_MAX_X - HWY_MIN_X, 0.02, 0.18]} />
       ))}
-      <InstMesh items={piers} />
+      <InstMesh items={piers} shadow={false} />
       <InstMesh items={paint} shadow={false} />
-      <InstMesh items={lampPoles} />
+      <InstMesh items={lampPoles} shadow={false} />
       <InstMesh items={lampHeads} shadow={false} material={litMat("#F6F3EC", LIGHT.sodium, 2)} />
-      {lampXs.map((x) => (
+      {lampXs.map((x, i) => (
         <group key={x}>
-          <Glow position={[x, HWY_DECK_Y + 7.7, HWY_Z + 2.2]} color={LIGHT.sodium} size={3.2} />
-          <Glow position={[x, HWY_DECK_Y + 7.7, HWY_Z - 2.2]} color={LIGHT.sodium} size={3.2} />
+          <Glow position={[x, HWY_DECK_Y + 7.7, HWY_Z + 2.2]} color={LIGHT.sodium} size={3.2} tier={i % 2 === 0 ? "balanced" : "detail"} />
+          <Glow position={[x, HWY_DECK_Y + 7.7, HWY_Z - 2.2]} color={LIGHT.sodium} size={3.2} tier={i % 2 === 0 ? "balanced" : "detail"} />
         </group>
       ))}
       <SignGantry x={262} z={HWY_Z + 3.6} title="PASIR PANJANG TERMINAL" sub="EXIT 7 · 500 m" />
@@ -230,12 +230,12 @@ const Hinterland = memo(function Hinterland() {
   return (
     <group>
       <InstMesh items={fields} shadow={false} rough={1} />
-      <InstMesh items={crowns} geo={crownGeo} flat rough={0.9} />
-      <InstMesh items={trunks} cyl />
-      <InstMesh items={blocks} />
+      <InstMesh items={crowns} geo={crownGeo} flat rough={0.9} shadow={false} />
+      <InstMesh items={trunks} cyl shadow={false} />
+      <InstMesh items={blocks} shadow={false} />
       <InstMesh items={bands} shadow={false} material={litMat("#2A3B57", LIGHT.window, 0.8)} />
-      <InstMesh items={houses} />
-      <InstMesh items={roofs} />
+      <InstMesh items={houses} shadow={false} />
+      <InstMesh items={roofs} shadow={false} />
       <MarinaBaySands />
     </group>
   );
@@ -249,12 +249,12 @@ function MarinaBaySands() {
     <group position={[x, 0, -280]}>
       {[-22, 0, 22].map((dz) => (
         <group key={dz} position={[0, 0, dz]}>
-          <mesh geometry={unitBox} material={mat("#D8DEE2")} position={[-2.2, h / 2, 0]} scale={[4.6, h, 9]} rotation={[0, 0, -0.035]} castShadow />
-          <mesh geometry={unitBox} material={mat("#E6EAEC")} position={[2.2, h / 2, 0]} scale={[4.6, h, 9]} rotation={[0, 0, 0.035]} castShadow />
+          <mesh geometry={unitBox} material={mat("#D8DEE2")} position={[-2.2, h / 2, 0]} scale={[4.6, h, 9]} rotation={[0, 0, -0.035]} />
+          <mesh geometry={unitBox} material={mat("#E6EAEC")} position={[2.2, h / 2, 0]} scale={[4.6, h, 9]} rotation={[0, 0, 0.035]} />
           <mesh geometry={unitBox} material={litMat("#9FB0BC", LIGHT.window, 0.9)} position={[0, h / 2, 0]} scale={[1.2, h - 2, 9.1]} />
         </group>
       ))}
-      <mesh geometry={unitBox} material={mat("#F1F0EC")} position={[0, h + 1, -4]} scale={[11, 2, 74]} castShadow />
+      <mesh geometry={unitBox} material={mat("#F1F0EC")} position={[0, h + 1, -4]} scale={[11, 2, 74]} />
       <mesh geometry={unitBox} material={mat("#5C8F7A")} position={[0, h + 2.1, -4]} scale={[9, 0.3, 66]} />
       <Glow position={[0, h + 3, 30]} color={LIGHT.red} size={2.4} blink={2.4} />
       <Glow position={[0, h + 3, -40]} color={LIGHT.red} size={2.4} blink={2.4} phase={1.2} />

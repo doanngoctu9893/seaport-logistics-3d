@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { QUAY_Z, WATER_Y } from "@/data/layout";
 import { simT } from "@/sim/simStore";
 import { nightFx } from "@/state/nightMode";
+import { graphics } from "@/state/graphics";
 import { weatherFx } from "@/sim/weatherFx";
 
 const STORM_SEA = [new THREE.Color("#8FA6A8"), new THREE.Color("#0B1826")] as const;
@@ -118,7 +119,7 @@ export function Water() {
     (u.uDeep.value as THREE.Color).lerp(tmp, grey * 0.8);
     tmp.copy(HAZE_SEA[0]).lerp(HAZE_SEA[1], k);
     (u.uShallow.value as THREE.Color).lerp(tmp, weatherFx.haze * 0.35);
-    u.uRain.value = weatherFx.rain;
+    u.uRain.value = graphics.profile().waterRainRings ? weatherFx.rain : 0;
     u.uChop.value = Math.min(1, Math.max(0, (weatherFx.windMs - 4) / 12) + weatherFx.storm * 0.4);
     (u.uWind.value as THREE.Vector2).set(weatherFx.windToX, weatherFx.windToZ);
     u.uFlash.value = weatherFx.flash;
