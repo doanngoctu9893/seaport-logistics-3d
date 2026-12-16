@@ -6,11 +6,10 @@ import { defineConfig } from "vite";
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
-    host: "::",
-    port: 8080,
-    hmr: {
-      overlay: false,
-    },
+    host: "0.0.0.0",
+    port: 3000,
+    allowedHosts: true,
+    hmr: process.env.DISABLE_HMR === "true" ? false : { overlay: false },
   },
   plugins: [react()],
   resolve: {

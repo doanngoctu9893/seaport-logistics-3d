@@ -1,0 +1,14 @@
+{
+  "name": "portwise",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "web-portwise"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=rork-web-app",
+    "build": "npm run build --workspace=rork-web-app",
+    "lint": "npm run lint --workspace=rork-web-app",
+    "preview": "npm run preview --workspace=rork-web-app"
+  }
+}
